@@ -22,11 +22,11 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
      no-referrer系にすると埋め込み元が分からず再生を拒否されるため、originは送る。 -->
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<title>アーカイブsyncビューア</title>
+<title>配信アーカイブSyncViewer</title>
 <meta name="description" content="YouTubeとTwitchの配信・アーカイブを複数窓で並べて、配信されていた実時間で同期再生できる副窓ビューア。コラボ配信の複数視点を同じ場面で並べて見られます。登録不要、ブラウザで開くだけ。">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="アーカイブsyncビューア">
-<meta property="og:title" content="アーカイブsyncビューア">
+<meta property="og:site_name" content="配信アーカイブSyncViewer">
+<meta property="og:title" content="配信アーカイブSyncViewer">
 <meta property="og:description" content="あの配信と、この配信。同じ瞬間を、並べて見る。YouTube/Twitchの配信・アーカイブを複数窓で並べて実時間で同期再生。登録不要。">
 <meta property="og:url" content="https://sync-viewer.pages.dev/">
 <meta property="og:image" content="https://sync-viewer.pages.dev/og.png">
@@ -351,6 +351,17 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
     background:var(--color-surface-2);opacity:.55;
   }
   #panes.mode-cross .pane-placeholder{align-self:start;justify-self:start}
+  #panes.grid-fixed{
+    display:grid;
+    grid-template-columns:repeat(var(--cross-cols,2),minmax(0,1fr));
+    align-items:start;
+  }
+  #panes.grid-fixed .pane{flex:none;max-width:none;width:auto}
+  .grid-slot-empty{
+    border:2px dashed var(--color-border-strong);border-radius:var(--radius-m);
+    min-height:120px;aspect-ratio:16/9;
+  }
+  #layoutMenu button[data-fixed]{border-top:1px solid var(--color-border);margin-top:2px;padding-top:6px}
   body.dragging-pane{user-select:none;-webkit-user-select:none;cursor:grabbing}
   body.dragging-pane .player-wrap iframe{pointer-events:none}
   /* 窓の削除は映像右上の小さく薄い×のみ（見た目は20pxの円、判定は28px）。
@@ -435,6 +446,10 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
   #panes.mode-cross .pane-bar,
   #panes.mode-cross .pane-detail{flex:none}
   #panes.mode-cross .player-wrap{flex:1 1 0;min-height:0;aspect-ratio:auto}
+  /* 固定中は十字の押し込みを無効化し、16:9の自然な高さにする */
+  #panes.grid-fixed{align-items:start}
+  #panes.grid-fixed .pane{height:auto;overflow:visible}
+  #panes.grid-fixed .player-wrap{flex:none;aspect-ratio:16/9;min-height:160px}
 
   /* ---------- 表示専用ポップアップ（?display=1） ---------- */
   #displayRoot{display:none}
@@ -525,6 +540,7 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
           <button type="button" role="menuitemradio" aria-checked="false" data-layout="main" aria-label="メイン＋サブ" title="メイン＋サブ"><span class="check" aria-hidden="true">✓</span>メイン＋サブ</button>
           <button type="button" role="menuitemradio" aria-checked="false" data-layout="grid" aria-label="横並び"><span class="check" aria-hidden="true">✓</span>横並び</button>
           <button type="button" role="menuitemradio" aria-checked="true" data-layout="cross" class="on" aria-label="十字" title="3窓以上を格子状に区分けする（4窓なら2×2の十字）"><span class="check" aria-hidden="true">✓</span>十字</button>
+          <button type="button" role="menuitemcheckbox" aria-checked="false" data-fixed="1" aria-label="固定" title="今の格子の枠を固定する。空き枠を残したまま窓を動かせる"><span class="check" aria-hidden="true">✓</span>固定</button>
         </span>
       </span>
       <button id="themeBtn" type="button" aria-pressed="false" title="ライト／ダークテーマを切り替える">ダーク</button>
@@ -595,7 +611,8 @@ var STORAGE_KEY = "archive-sync-viewer-v1";
 var panes = [];            // {id,type,kind,vid,label,start,offset,volume,muted}
 var players = {};          // id -> {obj, ready, state, lastSeekAt, pendingSeek, pendingPlay}
 var mainId = null;
-var layout = "cross";       // "main" | "grid"（横並び） | "cross"（十字）
+var layout = "cross";
+var gridFixed = null;   // 固定中: {cols, rows, slots:{paneId:枠番号}}       // "main" | "grid"（横並び） | "cross"（十字）
 var viewMode = "sync";     // "sync"（同期） | "realtime"（リアルタイム視聴＝同期を切る）
 var sync = { active:false, masterEpoch:0, startedAt:0 }; // masterEpoch: 同期開始時点の実時刻(ms)
 var uidSeq = 0;
@@ -860,12 +877,31 @@ function panHintText(){
   if (isLocalHost && !panExtensionLoaded())
     return "panを有効にするには、専用拡張機能の導入が必要です";
   if (!isLocalHost)
-    return "panを有効にするには、batから開いて専用拡張機能を導入してください（setup-extension.bat）";
+    return "panを有効にするには、専用拡張機能の導入が必要です";
   return "panの応答がありません。動画を一度クリックするか、ページを再読み込みしてみてください";
 }
 /* 猶予後に、まだ一度もackが返っていない場合だけヒントを出す。
    トーストはユーザーがpanを動かしたとき（_panHintWanted）だけにし、
    復元直後などの自動再送では何も表示しない */
+function showPanGuide(){
+  toastEl.textContent = "";
+  toastEl.appendChild(document.createTextNode(
+    "panを使うには専用拡張機能が必要です。"));
+  var a = document.createElement("a");
+  a.href = "https://github.com/tunoda-stack/sync-viewer/raw/main/sync-viewer-pan-extension.zip";
+  a.textContent = "拡張機能をダウンロード";
+  toastEl.appendChild(a);
+  toastEl.appendChild(document.createTextNode(
+    "して解凍し、ブラウザの拡張機能ページでデベロッパーモードをONにして読み込んでください。"));
+  toastEl.classList.add("info");
+  toastEl.classList.add("show");
+  toastEl.style.pointerEvents = "auto";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){
+    toastEl.classList.remove("show");
+    toastEl.style.pointerEvents = "";
+  }, 15000);
+}
 function schedulePanHint(p){
   if (p._panEverAcked || p._panDirectOk || p._panHintTimer || p._panHinted) return;
   p._panHintTimer = setTimeout(function(){
@@ -876,28 +912,8 @@ function schedulePanHint(p){
     p._panHinted = true;
     if (p._panHintWanted && !panHintToastShown){
       panHintToastShown = true;
-      if (!panExtensionLoaded()){
-        /* 拡張機能が無い場合はダウンロードへ誘導する */
-        toastEl.textContent = "";
-        toastEl.appendChild(document.createTextNode(
-          "panを使うには専用拡張機能が必要です。"));
-        var a = document.createElement("a");
-        a.href = "https://github.com/tunoda-stack/sync-viewer/raw/main/sync-viewer-pan-extension.zip";
-        a.textContent = "拡張機能をダウンロード";
-        toastEl.appendChild(a);
-        toastEl.appendChild(document.createTextNode(
-          "して解凍し、ブラウザの拡張機能ページでデベロッパーモードをONにして読み込んでください。"));
-        toastEl.classList.add("info");
-        toastEl.classList.add("show");
-        toastEl.style.pointerEvents = "auto";
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(function(){
-          toastEl.classList.remove("show");
-          toastEl.style.pointerEvents = "";
-        }, 15000);
-      } else {
-        setStatus(panHintText(), "toast");
-      }
+      if (!panExtensionLoaded()) showPanGuide();
+      else setStatus(panHintText(), "toast");
     }
     p._panHintWanted = false;
   }, PAN_HINT_GRACE_MS);
@@ -973,6 +989,11 @@ function applyPan(p, quiet){
     return true;        // 未接続なら接続しない
   }
   if (!quiet) p._panHintWanted = true;   // ユーザー操作。効かなければ猶予後にヒントを出す
+  if (!quiet && !panExtensionLoaded() && !panHintToastShown){
+    /* 拡張機能自体が無い場合は待っても効かないので、すぐ案内を出す */
+    panHintToastShown = true;
+    showPanGuide();
+  }
   if (!p._dom) return false;
   var iframe = paneIframe(p);
   if (!iframe || !iframe.contentWindow){
@@ -1885,6 +1906,7 @@ function clearAllPanes(){
   if (!panes.length) return;
   if (popupTargetId) broadcastDisplay(true);
   panes.slice().forEach(function(p){ removePane(p.id); });
+  if (gridFixed) setGridFixed(false);   // 空枠も一緒に消す
   updateEmpty(); save();
 }
 $("clearBtn").addEventListener("click", clearAllPanes);
@@ -1951,8 +1973,189 @@ function updateFlowPaneWidths(){
   panesEl.style.setProperty("--main-pane-w", mainW + "px");
   panesEl.style.setProperty("--sub-pane-w", subW + "px");
 }
+/* 固定: 今の格子の枠（列数・行数）を固定し、各窓を枠番号で置く。
+   空き枠を残したまま窓を動かせる（ドラッグで枠同士を入れ替え／空き枠へ移動） */
+function currentCrossCols(){
+  var n = Math.max(1, panes.length);
+  return window.innerWidth < 600 ? 1 : Math.max(1, Math.ceil(Math.sqrt(n)));
+}
+function setGridFixed(on){
+  if (on){
+    /* 今見えている列数をそのまま固定する（横並びで3列なら3列のまま） */
+    var cols = 1;
+    if (panes.length && panes[0]._dom){
+      var top0 = panes[0]._dom.root.getBoundingClientRect().top;
+      cols = panes.filter(function(p){
+        return p._dom && Math.abs(p._dom.root.getBoundingClientRect().top - top0) < 4;
+      }).length || 1;
+    }
+    var rows = Math.max(1, Math.ceil(panes.length / cols));
+    gridFixed = {cols:cols, rows:rows, slots:{}};
+    panes.forEach(function(p, i){ gridFixed.slots[p.id] = i; });
+  } else {
+    if (gridFixed){
+      panes.sort(function(a, b){
+        return (gridFixed.slots[a.id] || 0) - (gridFixed.slots[b.id] || 0);
+      });
+    }
+    gridFixed = null;
+  }
+  panesEl.classList.toggle("grid-fixed", !!gridFixed);
+  var btn = document.querySelector("#layoutMenu button[data-fixed]");
+  if (btn){
+    btn.classList.toggle("on", !!gridFixed);
+    btn.setAttribute("aria-checked", gridFixed ? "true" : "false");
+  }
+  applyPaneOrder();
+  updateCrossLayout();
+  save();
+}
+/* 枠の移動は入れ替えではなく、間の窓をずらして割り込む（順番を繰り上げる） */
+function moveGridSlot(fromSlot, toSlot){
+  if (!gridFixed || fromSlot === toSlot) return;
+  if (toSlot >= gridFixed.cols * gridFixed.rows)
+    gridFixed.rows = Math.floor(toSlot / gridFixed.cols) + 1;
+  var items = [];
+  for (var i = 0; i < gridFixed.cols * gridFixed.rows; i++) items.push(null);
+  panes.forEach(function(p){ items[gridFixed.slots[p.id]] = p; });
+  var moved = items.splice(fromSlot, 1)[0];
+  items.splice(toSlot, 0, moved);
+  items.forEach(function(p, i){ if (p) gridFixed.slots[p.id] = i; });
+  panes.sort(function(a, b){
+    return (gridFixed.slots[a.id] || 0) - (gridFixed.slots[b.id] || 0);
+  });
+}
+function ensureGridSlots(){
+  if (!gridFixed) return;
+  var used = {};
+  panes.forEach(function(p){
+    var slot = gridFixed.slots[p.id];
+    if (typeof slot === "number" && slot >= 0 && !used[slot]) used[slot] = true;
+    else delete gridFixed.slots[p.id];
+  });
+  panes.forEach(function(p){
+    if (typeof gridFixed.slots[p.id] === "number") return;
+    var slot = 0;
+    while (used[slot]) slot++;
+    gridFixed.slots[p.id] = slot;
+    used[slot] = true;
+    if (slot >= gridFixed.cols * gridFixed.rows)
+      gridFixed.rows = Math.ceil((slot + 1) / gridFixed.cols);
+  });
+  /* 下に動画が無い行は空枠ごと削除する */
+  var maxSlot = -1;
+  panes.forEach(function(p){
+    if (gridFixed.slots[p.id] > maxSlot) maxSlot = gridFixed.slots[p.id];
+  });
+  gridFixed.rows = Math.max(1, Math.floor(maxSlot / gridFixed.cols) + 1);
+}
+/* 空枠も掴んで動かせる: 窓のある枠へ落とすと入れ替えになる */
+function attachBlankDrag(empty, slot){
+  empty.style.cursor = "grab";
+  empty.style.touchAction = "none";
+  empty.addEventListener("pointerdown", function(e){
+    if (isDisplayMode || dragState) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    var rect = empty.getBoundingClientRect();
+    var state = {slot:slot, pointerId:e.pointerId,
+      startX:e.clientX, startY:e.clientY, lastX:e.clientX, lastY:e.clientY,
+      grabDX:e.clientX - rect.left, grabDY:e.clientY - rect.top,
+      width:rect.width, height:rect.height, moved:false, placeholder:null,
+      targetSlot:slot};
+    dragState = {blank:state};
+    try { empty.setPointerCapture(e.pointerId); } catch(err){}
+    function move(ev){
+      if (!dragState || dragState.blank !== state || ev.pointerId !== state.pointerId) return;
+      state.lastX = ev.clientX; state.lastY = ev.clientY;
+      if (!state.moved){
+        if (Math.hypot(ev.clientX - state.startX, ev.clientY - state.startY) < 5) return;
+        state.moved = true;
+        var ph = el("div", "pane-placeholder");
+        ph.setAttribute("aria-hidden", "true");
+        state.placeholder = ph;
+        panesEl.appendChild(ph);
+        empty.style.position = "fixed";
+        empty.style.zIndex = "60";
+        empty.style.width = state.width + "px";
+        empty.style.height = state.height + "px";
+        empty.style.margin = "0";
+        empty.style.opacity = ".9";
+        document.body.classList.add("dragging-pane");
+      }
+      ev.preventDefault();
+      empty.style.left = (state.lastX - state.grabDX) + "px";
+      empty.style.top = (state.lastY - state.grabDY) + "px";
+      if (!gridFixed) return;
+      var pr = panesEl.getBoundingClientRect();
+      var pad = 12, gap = 12;
+      var cellW = (pr.width - pad * 2 - gap * (gridFixed.cols - 1)) / gridFixed.cols;
+      var cellH = layout === "cross"
+        ? (pr.height - pad * 2 - gap * (gridFixed.rows - 1)) / gridFixed.rows
+        : state.height;
+      var col = Math.floor((state.lastX - pr.left - pad) / (cellW + gap));
+      var row = Math.floor((state.lastY - pr.top - pad) / (cellH + gap));
+      col = Math.max(0, Math.min(gridFixed.cols - 1, col));
+      if (state.lastY > pr.bottom - cellH * 0.5) row = gridFixed.rows;
+      row = Math.max(0, Math.min(gridFixed.rows, row));
+      state.targetSlot = row * gridFixed.cols + col;
+      if (state.placeholder){
+        state.placeholder.style.gridColumn = String(col + 1);
+        state.placeholder.style.gridRow = String(row + 1);
+        state.placeholder.style.width = "100%";
+        state.placeholder.style.height = "100%";
+      }
+    }
+    function finish(ev, cancelled){
+      if (!dragState || dragState.blank !== state || ev.pointerId !== state.pointerId) return;
+      dragState = null;
+      empty.removeEventListener("pointermove", move);
+      empty.removeEventListener("pointerup", up);
+      empty.removeEventListener("pointercancel", cancel);
+      if (!state.moved) return;
+      if (state.placeholder) state.placeholder.remove();
+      document.body.classList.remove("dragging-pane");
+      if (!cancelled && gridFixed && state.targetSlot !== state.slot)
+        moveGridSlot(state.slot, state.targetSlot);
+      applyPaneOrder();
+      updateCrossLayout();
+      save();
+    }
+    function up(ev){ finish(ev, false); }
+    function cancel(ev){ finish(ev, true); }
+    empty.addEventListener("pointermove", move);
+    empty.addEventListener("pointerup", up);
+    empty.addEventListener("pointercancel", cancel);
+  });
+}
+function renderEmptySlots(){
+  if (dragState) return;
+  Array.prototype.forEach.call(panesEl.querySelectorAll(".grid-slot-empty"),
+    function(el){ el.remove(); });
+  if (!gridFixed) return;
+  ensureGridSlots();
+  var used = {};
+  panes.forEach(function(p){ used[gridFixed.slots[p.id]] = true; });
+  for (var slot = 0; slot < gridFixed.cols * gridFixed.rows; slot++){
+    if (used[slot]) continue;
+    var empty = document.createElement("div");
+    empty.className = "grid-slot-empty";
+    empty.setAttribute("aria-hidden", "true");
+    empty.style.gridColumn = String(slot % gridFixed.cols + 1);
+    empty.style.gridRow = String(Math.floor(slot / gridFixed.cols) + 1);
+    attachBlankDrag(empty, slot);
+    panesEl.appendChild(empty);
+  }
+}
 function updateCrossLayout(){
-  if (layout !== "cross"){
+  if (gridFixed){
+    /* 固定中は画面高さに押し込めず、16:9の自然な高さで並べる
+       （行が増えたらスクロール） */
+    panesEl.style.setProperty("--cross-cols", String(gridFixed.cols));
+    renderEmptySlots();
+    panesEl.style.height = "";
+    panesEl.style.gridAutoRows = "auto";
+    return;
+  } else if (layout !== "cross"){
     panesEl.style.height = "";
     panesEl.style.gridAutoRows = "";
     updateFlowPaneWidths();
@@ -1961,8 +2164,8 @@ function updateCrossLayout(){
   var n = panes.length;
   if (!n){ panesEl.style.height = ""; panesEl.style.gridAutoRows = ""; return; }
   var narrow = window.innerWidth < 600;
-  var cols = narrow ? 1 : Math.max(1, Math.ceil(Math.sqrt(n)));
-  var rows = Math.ceil(n / cols);
+  var cols = narrow ? 1 : (gridFixed ? gridFixed.cols : Math.max(1, Math.ceil(Math.sqrt(n))));
+  var rows = gridFixed ? gridFixed.rows : Math.ceil(n / cols);
   panesEl.style.setProperty("--cross-cols", String(cols));
   if (narrow){
     panesEl.style.height = "";
@@ -1972,6 +2175,7 @@ function updateCrossLayout(){
   /* 画面高さに収める: 上部バーが開いている間はその高さ分を引いて格子を縮め、
      映像に被らないようにする。閉じている間（細い線のオーバーレイのみ）は全面。
      セルが潰れすぎる場合は最低高さを確保してスクロールさせる */
+  renderEmptySlots();
   var toolbarWrapEl = $("toolbarWrap");
   var toolbarH = document.documentElement.classList.contains("toolbar-closed")
     ? 0 : (toolbarWrapEl ? toolbarWrapEl.offsetHeight : 0);
@@ -2056,6 +2260,11 @@ function setLayout(mode){
       else if (e.key === "Tab"){ closeMenu(false); }
     });
   });
+  var fixedItem = menu.querySelector("button[data-fixed]");
+  if (fixedItem) fixedItem.addEventListener("click", function(){
+    setGridFixed(!gridFixed);
+    closeMenu(true);
+  });
   document.addEventListener("click", function(e){
     if (isOpen() && !menu.contains(e.target) && !btn.contains(e.target)) closeMenu(false);
   });
@@ -2085,11 +2294,22 @@ if ("ResizeObserver" in window){
    ポインタに追随させ、元の場所には同じ大きさのプレースホルダを置いて
    ドロップ位置を示す。並び順（panes配列の順）は保存される。 */
 function applyPaneOrder(){
+  if (gridFixed) ensureGridSlots();
   panes.forEach(function(p, i){
-    if (p._dom) p._dom.root.style.setProperty("--pane-order", String(i));
+    if (!p._dom) return;
+    p._dom.root.style.setProperty("--pane-order", String(i));
+    if (gridFixed){
+      var slot = gridFixed.slots[p.id] || 0;
+      p._dom.root.style.gridColumn = String(slot % gridFixed.cols + 1);
+      p._dom.root.style.gridRow = String(Math.floor(slot / gridFixed.cols) + 1);
+    } else {
+      p._dom.root.style.gridColumn = "";
+      p._dom.root.style.gridRow = "";
+    }
     if (dragState && dragState.pane === p && dragState.placeholder)
       dragState.placeholder.style.setProperty("--pane-order", String(i));
   });
+  renderEmptySlots();
 }
 function sanitizeChannel(c){
   if (!c || typeof c !== "object") return null;
@@ -2137,6 +2357,16 @@ function attachDragHandle(p, handle){
                 (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1 : 0;
     if (!delta || panes.length < 2) return;
     e.preventDefault();
+    if (gridFixed){
+      var step = (e.key === "ArrowUp" || e.key === "ArrowDown")
+        ? delta * gridFixed.cols : delta;
+      var from = gridFixed.slots[p.id] || 0;
+      var to = from + step;
+      if (to < 0 || to >= gridFixed.cols * gridFixed.rows) return;
+      moveGridSlot(from, to);
+      afterReorder(true);
+      return;
+    }
     var idx = panes.indexOf(p), next = idx + delta;
     if (next < 0 || next >= panes.length) return;
     panes.splice(idx, 1);
@@ -2173,6 +2403,30 @@ function updatePaneDrag(){
   var root = d.pane._dom.root;
   root.style.left = (d.lastX - d.grabDX) + "px";
   root.style.top = (d.lastY - d.grabDY) + "px";
+  if (gridFixed){
+    /* 固定中: ポインタ位置の枠をドロップ先にし、プレースホルダで示す */
+    var pr = panesEl.getBoundingClientRect();
+    var pad = 12, gap = 12;
+    var cellW = (pr.width - pad * 2 - gap * (gridFixed.cols - 1)) / gridFixed.cols;
+    var cellH = layout === "cross"
+      ? (pr.height - pad * 2 - gap * (gridFixed.rows - 1)) / gridFixed.rows
+      : d.height;
+    var col = Math.floor((d.lastX - pr.left - pad) / (cellW + gap));
+    var row = Math.floor((d.lastY - pr.top - pad) / (cellH + gap));
+    col = Math.max(0, Math.min(gridFixed.cols - 1, col));
+    /* 格子の下の方へドラッグしたら、新しい行を1つ作ってそこへ置ける。
+       判定はゆるめに: 最下行の下半分より下で新しい行になる */
+    if (d.lastY > pr.bottom - cellH * 0.5) row = gridFixed.rows;
+    row = Math.max(0, Math.min(gridFixed.rows, row));
+    d.targetSlot = row * gridFixed.cols + col;
+    if (d.placeholder){
+      d.placeholder.style.gridColumn = String(col + 1);
+      d.placeholder.style.gridRow = String(row + 1);
+      d.placeholder.style.width = "100%";
+      d.placeholder.style.height = "100%";
+    }
+    return;
+  }
   if (panes.length < 2) return;
   /* ポインタ位置から挿入位置（読み順）を決める */
   var others = panes.filter(function(x){ return x !== d.pane; });
@@ -2209,6 +2463,9 @@ function endPaneDrag(cancelled){
     panes.splice(current, 1);
     panes.splice(Math.min(d.origIndex, panes.length), 0, d.pane);
     mainId = d.origMainId;
+  } else if (gridFixed && typeof d.targetSlot === "number"){
+    /* 固定中: ドロップ先の枠と入れ替え（空き枠ならそのまま移動） */
+    moveGridSlot(gridFixed.slots[d.pane.id], d.targetSlot);
   }
   if (d.placeholder) d.placeholder.remove();
   root.classList.remove("dragging");
@@ -2667,6 +2924,8 @@ function serialize(){
   return {
     orderVersion: 2,
     layout: layout,
+    gridFixed: gridFixed ? {cols:gridFixed.cols, rows:gridFixed.rows,
+      slots:panes.map(function(p){ return gridFixed.slots[p.id]; })} : null,
     mode: viewMode,
     mainIndex: Math.max(0, panes.findIndex(function(p){ return p.id===mainId; })),
     panes: panes.map(function(p){
@@ -2705,6 +2964,22 @@ function restore(data){
     refreshMainUi();
   }
   if (data.layout) setLayout(["grid","cross"].indexOf(data.layout) >= 0 ? data.layout : "main");
+  if (data.gridFixed && data.gridFixed.cols && data.gridFixed.rows &&
+      Array.isArray(data.gridFixed.slots)){
+    gridFixed = {cols:data.gridFixed.cols, rows:data.gridFixed.rows, slots:{}};
+    added.forEach(function(p, i){
+      if (typeof data.gridFixed.slots[i] === "number")
+        gridFixed.slots[p.id] = data.gridFixed.slots[i];
+    });
+    var fbtn = document.querySelector("#layoutMenu button[data-fixed]");
+    if (fbtn){
+      fbtn.classList.add("on");
+      fbtn.setAttribute("aria-checked", "true");
+    }
+    panesEl.classList.add("grid-fixed");
+    applyPaneOrder();
+    updateCrossLayout();
+  }
   if (data.mode) setMode(data.mode);
   return added.length;
 }
@@ -2846,7 +3121,19 @@ function exportStreams(){
     if (p.channel) entry.channel = p.channel;
     return entry;
   });
-  var text = JSON.stringify({type:"streams", streams:list});
+  var payload = {type:"streams", streams:list};
+  if (gridFixed){
+    /* 固定中は空枠も含めて枠の順番で共有する（空枠はnull） */
+    ensureGridSlots();
+    var bySlot = [];
+    panes.forEach(function(p, i){ bySlot[gridFixed.slots[p.id]] = list[i]; });
+    var withBlanks = [];
+    for (var slot = 0; slot < gridFixed.cols * gridFixed.rows; slot++)
+      withBlanks.push(bySlot[slot] || null);
+    payload.streams = withBlanks;
+    payload.grid = {cols:gridFixed.cols, rows:gridFixed.rows};
+  }
+  var text = JSON.stringify(payload);
   copyTextToClipboard(text).then(function(copied){
     if (copied){
       setStatus(list.length + "件の配信をクリップボードへコピーしました。Importで貼り付けると同じ窓をそのまま配置できます。", "toast");
@@ -2895,9 +3182,18 @@ function parseChannelList(text){
       return {error:"配信の一覧が見つかりませんでした。Exportでコピーした文字列をそのまま貼り付けてください。"};
     if (data.streams.length > 50)
       return {error:"件数が多すぎます（上限50件）。文字列を確認してください。"};
+    var grid = null;
+    if (data.grid && typeof data.grid === "object"){
+      var gc = data.grid.cols, gr = data.grid.rows;
+      if (typeof gc === "number" && typeof gr === "number" &&
+          gc >= 1 && gc <= 10 && gr >= 1 && gr <= 10 &&
+          Math.floor(gc) === gc && Math.floor(gr) === gr)
+        grid = {cols:gc, rows:gr};
+    }
     var streams = [];
     for (var j = 0; j < data.streams.length; j++){
       var st = data.streams[j], atSt = (j + 1) + "件目";
+      if (st === null && grid){ streams.push(null); continue; }
       if (!st || typeof st !== "object" || Array.isArray(st))
         return {error:atSt + "の形式が正しくありません。Importを実行しませんでした。"};
       var nm = typeof st.name === "string"
@@ -2928,7 +3224,7 @@ function parseChannelList(text){
         return {error:atSt + "のplatformが想定外です。Importを実行しませんでした。"};
       }
     }
-    return {streams:streams};
+    return {streams:streams, grid:grid};
   }
   if (data && !Array.isArray(data) && Array.isArray(data.channels)) data = data.channels;
   if (!Array.isArray(data) || !data.length)
@@ -2974,21 +3270,35 @@ function importChannels(){
     /* 配信そのものの共有は配信中確認をせず、文字列の順番のまま
        現在の窓と置き換える */
     panes.slice().forEach(function(p){ removePane(p.id); });
-    parsed.streams.forEach(function(st){
+    if (gridFixed) setGridFixed(false);
+    var placedCount = 0;
+    parsed.streams.forEach(function(st, slotIdx){
+      if (!st) return;
+      placedCount++;
       var saved = {isLive:st.isLive, start:st.start, channel:st.channel};
+      var addedPane;
       if (st.platform === "youtube")
-        addPane({type:"yt", kind:st.kind, vid:st.videoId,
+        addedPane = addPane({type:"yt", kind:st.kind, vid:st.videoId,
                  label:st.name || ("YouTube " + st.videoId)}, saved);
       else if (st.kind === "vod")
-        addPane({type:"tw", kind:"vod", vid:st.vodId,
+        addedPane = addPane({type:"tw", kind:"vod", vid:st.vodId,
                  label:st.name || ("Twitch VOD " + st.vodId)}, saved);
       else
-        addPane({type:"tw", kind:"live", vid:st.login,
+        addedPane = addPane({type:"tw", kind:"live", vid:st.login,
                  label:st.name || ("Twitch " + st.login)}, saved);
+      if (parsed.grid && addedPane){
+        if (!gridFixed) gridFixed = {cols:parsed.grid.cols, rows:parsed.grid.rows, slots:{}};
+        gridFixed.slots[addedPane.id] = slotIdx;
+      }
     });
+    if (parsed.grid && gridFixed){
+      panesEl.classList.add("grid-fixed");
+      var fbtn2 = document.querySelector("#layoutMenu button[data-fixed]");
+      if (fbtn2){ fbtn2.classList.add("on"); fbtn2.setAttribute("aria-checked", "true"); }
+    }
     applyPaneOrder(); refreshMainUi(); updateEmpty(); updateCrossLayout(); save();
     closeChannelDialog();
-    setStatus(parsed.streams.length + "件の配信を配置しました。", "toast");
+    setStatus(placedCount + "件の配信を配置しました。", "toast");
     return;
   }
   var list = parsed.list;
