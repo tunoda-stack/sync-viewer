@@ -1,0 +1,3145 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>
+/* テーマを描画前に適用してちらつきを防ぐ（保存が無ければライト） */
+try{ if(localStorage.getItem("archive-sync-viewer-theme")==="dark") document.documentElement.dataset.theme="dark"; }catch(e){}
+/* 上部メニューの開閉を描画前に適用（窓が無いときは開いて起動） */
+try{
+  var _savedPanes=JSON.parse(localStorage.getItem("archive-sync-viewer-v1")||"null");
+  if(localStorage.getItem("archive-sync-viewer-toolbar-open")==="0" && _savedPanes && _savedPanes.panes && _savedPanes.panes.length)
+    document.documentElement.classList.add("toolbar-closed");
+}catch(e){}
+/* 窓下部バーの表示/非表示を描画前に適用 */
+try{ if(localStorage.getItem("archive-sync-viewer-pane-bar")==="0") document.documentElement.classList.add("bars-hidden"); }catch(e){}
+/* 表示モード（同期／リアルタイム）を描画前に適用 */
+try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.documentElement.classList.add("mode-realtime"); }catch(e){}
+</script>
+<!-- YouTube埋め込みのエラー153（埋め込み元を識別するRefererが届かない）対策。
+     no-referrer系にすると埋め込み元が分からず再生を拒否されるため、originは送る。 -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>配信アーカイブ同期副窓ビューア</title>
+<meta name="description" content="YouTubeとTwitchの配信・アーカイブを複数窓で並べて、配信されていた実時間で同期再生できる副窓ビューア。コラボ配信の複数視点を同じ場面で並べて見られます。登録不要、ブラウザで開くだけ。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="配信アーカイブ同期副窓ビューア">
+<meta property="og:title" content="配信アーカイブ同期副窓ビューア">
+<meta property="og:description" content="あの配信と、この配信。同じ瞬間を、並べて見る。YouTube/Twitchの配信・アーカイブを複数窓で並べて実時間で同期再生。登録不要。">
+<meta property="og:url" content="https://sync-viewer.pages.dev/">
+<meta property="og:image" content="https://sync-viewer.pages.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  /* ===== デザイントークン（学ばせたデザインシステム: HIG主軸・4px単一スケール） ===== */
+  :root{
+    color-scheme:light;
+    --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+    --space-5:24px; --space-6:32px; --space-7:40px; --space-8:48px;
+    --radius-s:6px; --radius-m:10px; --radius-l:12px; --radius-pill:999px;
+    --color-bg:#f2f2f7; --color-surface:#ffffff; --color-surface-2:#e9e9ee;
+    --color-text:#1c1c1e; --color-text-muted:#5c5c63;
+    --color-border:#d1d1d6; --color-border-strong:#76767f;
+    --color-accent:#0066cc; --color-accent-hover:#0055ad; --color-on-accent:#ffffff;
+    --color-hover-bg:#dedee4; --color-selected-bg:#e3e3ea;
+    --color-yt:#b3261e; --color-tw:#5e35b1;
+    --color-success:#137333; --color-warning:#8a5a00; --color-danger:#b3261e;
+    --color-overlay:rgba(12,12,16,.74); --color-on-overlay:#f2f2f7;
+    --color-video-bg:#000000; --color-on-video:#ffffff;
+    --color-warning-overlay:#ffb340;
+    --color-toast-bg:#3a1414; --color-toast-text:#ffd9d4; --color-toast-border:#8a3a32;
+    --color-toolbar-bg:rgba(255,255,255,.92);
+    --shadow-main:0 4px 16px rgba(0,0,0,.14);
+    --shadow-toast:0 8px 24px rgba(0,0,0,.28);
+    --motion-fast:150ms; --motion-standard:200ms;
+  }
+  html[data-theme="dark"]{
+    color-scheme:dark;
+    --color-bg:#101014; --color-surface:#1c1c1e; --color-surface-2:#2c2c2e;
+    --color-text:#f2f2f7; --color-text-muted:#aeaeb2;
+    --color-border:#3a3a3c; --color-border-strong:#8e8e93;
+    --color-accent:#66aaff; --color-accent-hover:#8abfff; --color-on-accent:#0a1a2f;
+    --color-hover-bg:#3a3a3c; --color-selected-bg:#3a3a3c;
+    --color-yt:#ff8a80; --color-tw:#b39ddb;
+    --color-success:#5fd68a; --color-warning:#ffb340; --color-danger:#ff8a80;
+    --color-toolbar-bg:rgba(28,28,30,.92);
+    --shadow-main:0 4px 16px rgba(0,0,0,.48);
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--color-bg); color:var(--color-text);
+    font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;
+    font-size:13px; line-height:18px;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,input,select{font:inherit;color:inherit}
+  button{
+    min-height:28px; padding:3px var(--space-2);
+    border:1px solid var(--color-border-strong); border-radius:var(--radius-s);
+    background:var(--color-surface-2); cursor:pointer; white-space:nowrap;
+    font-size:13px; line-height:18px;
+    transition:background var(--motion-fast) ease-out,border-color var(--motion-fast) ease-out;
+  }
+  button:hover{background:var(--color-hover-bg)}
+  button:active{transform:translateY(1px)}
+  button.primary{background:var(--color-accent);border-color:var(--color-accent);color:var(--color-on-accent);font-weight:700}
+  button.primary:hover{background:var(--color-accent-hover)}
+  button.on{background:var(--color-selected-bg);border-color:var(--color-accent);font-weight:700}
+  button.small{padding:2px 6px;font-size:11px;line-height:15px;min-height:24px}
+  button.danger:hover{border-color:var(--color-danger);color:var(--color-danger)}
+  button:disabled{opacity:.55;cursor:default}
+  input[type="text"],input[type="url"],input[type="datetime-local"],input[type="number"]{
+    min-height:28px;padding:3px var(--space-2);
+    border:1px solid var(--color-border-strong);border-radius:var(--radius-s);
+    background:var(--color-surface);color:var(--color-text);
+    font-size:13px;line-height:18px;
+  }
+  input:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{
+    outline:2px solid var(--color-accent);outline-offset:2px;
+  }
+  .mono{font-family:ui-monospace,"SF Mono",Consolas,"Roboto Mono",monospace;font-variant-numeric:tabular-nums}
+  @media (prefers-reduced-motion:reduce){
+    button,#toolbarTab::after,.pane-close,.pane-drag-handle,.pane-time,#toast{transition:none!important}
+  }
+
+  /* リアルタイムモードでは同期専用UI（マスター実時刻・窓詳細の同期項目）を
+     一切表示しない。±スキップは残す（相対シーク） */
+  html.mode-realtime .sync-only{display:none!important}
+
+  /* ---------- 上部バー（中央の短い横線で開閉、判定だけ全幅。開いている間は
+     レイアウト内に高さを占有して映像を押し下げる＝映像に被らない。
+     閉じている間だけ上端の細い線がオーバーレイで残り、映像は全面を使う） ---------- */
+  #toolbarWrap{position:relative;z-index:50}
+  .toolbar{
+    background:var(--color-surface);
+    border-bottom:1px solid var(--color-border);
+    padding:6px var(--space-3);max-height:100dvh;overflow-y:auto;
+  }
+  html.toolbar-closed .toolbar{display:none}
+  /* 開閉は開・閉どちらも同じ形: 見た目は中央の短い線分だけ（幅72px・高さ4px）。
+     クリック判定だけ全幅×8pxの透明な帯で、端の方でも同じ高さなら押せる。
+     開いている間はバーの下端境界に重なり、余分な高さは占有しない */
+  #toolbarTab{
+    position:absolute;left:0;right:0;bottom:-4px;z-index:51;
+    width:auto;height:8px;min-height:0;padding:0;margin:0;
+    border:0;border-radius:0;background:transparent;box-shadow:none;
+    color:transparent;font-size:0;line-height:0;cursor:pointer;transform:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #toolbarTab::after{
+    content:"";position:absolute;left:50%;top:50%;width:56px;height:3px;
+    margin:-2px 0 0 -28px;border-radius:var(--radius-pill);
+    background:var(--color-text-muted);opacity:.55;
+    transition:opacity var(--motion-fast) ease-out,background var(--motion-fast) ease-out;
+  }
+  #toolbarTab:hover::after,#toolbarTab:focus-visible::after{
+    opacity:1;background:var(--color-accent);
+  }
+  html.toolbar-closed #toolbarTab{position:fixed;left:0;right:0;top:0;bottom:auto}
+  html.toolbar-closed #toolbarTab::after{top:0;margin-top:0}
+  body.display-mode #toolbarWrap{display:none}
+  /* グループ内は8px、グループ間は16px（近接の原則）。
+     各グループは中身の幅より縮まない（flex:none）。縮むと中のボタンが
+     はみ出して隣のグループに重なるため、幅が足りないときはグループごと
+     次の行へ折り返す。伸縮するのはURL欄のグループだけで、最小幅を
+     確保したうえで余りを吸収する */
+  .row{display:flex;flex-wrap:wrap;gap:6px var(--space-3);align-items:center}
+  .tb-group{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:none}
+  .tb-group.grow{flex:1 1 208px;min-width:min(208px,100%);flex-wrap:nowrap}
+  #urlInput{flex:1 1 auto;min-width:0}
+  .toolbar .label{font-size:11px;line-height:15px;color:var(--color-text-muted);white-space:nowrap;flex:none}
+  .toolbar button{flex:none;padding:3px 6px}
+  .toolbar button.icon-btn{width:28px;padding:3px 0;text-align:center;font-size:13px}
+  #masterInput{width:152px;flex:none;font-size:11px;line-height:15px;padding:3px 6px}
+  /* マスター実時刻の現在値（時:分:秒だけ。入力欄の右に置き、同期中は刻々と進む。
+     幅は固定して秒が変わっても周りがずれないようにする） */
+  #masterClock{
+    flex:none;min-width:64px;text-align:center;
+    font-size:12px;line-height:16px;padding:5px 4px;
+    border:1px solid var(--color-border);border-radius:var(--radius-s);
+    background:var(--color-surface-2);color:var(--color-text);
+  }
+  .seg{display:inline-flex;border:1px solid var(--color-border-strong);border-radius:var(--radius-s);overflow:hidden;flex:none;background:var(--color-surface-2)}
+  /* 共通の枠1px分を引いて、単独ボタン（高さ28px）と高さを揃える */
+  .seg button{border:0;border-radius:0;background:transparent;color:var(--color-text-muted);font-weight:600;padding:3px 6px;min-height:26px}
+  .seg button+button{border-left:1px solid var(--color-border)}
+  .seg button:hover{background:var(--color-hover-bg);color:var(--color-text)}
+  .seg button:focus-visible{outline-offset:-2px}
+  /* スキップ4つは1つのセグメントとして見せる（共通の枠＋区切り線。
+     戻す側と進める側の境目だけ区切りを濃くする） */
+  .skip-seg button{min-width:36px;font-variant-numeric:tabular-nums}
+  .skip-seg button:nth-child(3){border-left-color:var(--color-border-strong)}
+  /* 全消音／全消音中で幅が変わらないよう固定する。
+     横余白を詰めて、長い方の「全消音中」がちょうど収まる幅にする */
+  #muteAllBtn{min-width:62px;padding:3px 4px}
+  /* 選択中はアクセント塗り＋反転文字＋太字（色だけで示さない） */
+  .seg button.on{background:var(--color-accent);color:var(--color-on-accent);font-weight:700;box-shadow:none}
+  .seg button.on:hover{background:var(--color-accent-hover);color:var(--color-on-accent)}
+  /* レイアウト切替は1つのボタンから生えてくるメニュー。ボタンには現在の
+     レイアウト名を表示し、クリックで3つの選択肢が下に出る。
+     メニューは上部バーのoverflowに切られないようposition:fixedで出し、
+     位置はJSがボタンの直下に合わせる */
+  .layout-menu-wrap{position:relative;flex:none}
+  #layoutBtn{display:inline-flex;align-items:center;gap:4px}
+  .layout-caret{font-size:10px;line-height:1;color:var(--color-text-muted)}
+  #layoutMenu,#exportMenu{
+    position:fixed;z-index:70;min-width:152px;
+    display:flex;flex-direction:column;gap:2px;padding:4px;
+    background:var(--color-surface);border:1px solid var(--color-border-strong);
+    border-radius:var(--radius-m);box-shadow:var(--shadow-toast);
+  }
+  #layoutMenu button,#exportMenu button{
+    display:flex;align-items:center;gap:6px;text-align:left;
+    border:0;background:transparent;color:var(--color-text);
+  }
+  #layoutMenu button:hover,#layoutMenu button:focus-visible,#exportMenu button:hover,#exportMenu button:focus-visible{background:var(--color-hover-bg)}
+  #layoutMenu button .check{flex:none;width:1em;text-align:center;visibility:hidden}
+  /* 選択中はアクセント塗り＋反転文字＋太字＋✓（色だけで示さない） */
+  #layoutMenu button.on{background:var(--color-accent);color:var(--color-on-accent);font-weight:700}
+  #layoutMenu button.on:hover,#layoutMenu button.on:focus-visible{background:var(--color-accent-hover)}
+  #layoutMenu button.on .check{visibility:visible}
+  /* 失敗時とImport/Export結果に画面下部へ出るトースト。
+     Importダイアログ（z-index:80）より上に出す（検証エラーが見えるように） */
+  #toast{
+    position:fixed;left:50%;z-index:90;max-width:min(92vw,640px);
+    bottom:calc(var(--space-4) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,8px);opacity:0;visibility:hidden;pointer-events:none;
+    background:var(--color-toast-bg);color:var(--color-toast-text);
+    border:1px solid var(--color-toast-border);border-radius:var(--radius-m);
+    padding:6px var(--space-3);font-size:13px;line-height:18px;
+    box-shadow:var(--shadow-toast);
+    transition:opacity var(--motion-standard) ease-out,transform var(--motion-standard) ease-out,visibility 0s linear var(--motion-standard);
+  }
+  #toast.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
+  /* Import/Exportの結果など、失敗ではない案内用 */
+  #toast.info{background:var(--color-surface);color:var(--color-text);border-color:var(--color-border-strong)}
+
+  /* ---------- Importダイアログ（チャンネル文字列の貼り付け） ---------- */
+  #channelDialogOverlay{
+    position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45);
+    display:flex;align-items:center;justify-content:center;padding:var(--space-4);
+  }
+  #channelDialog{
+    background:var(--color-surface);color:var(--color-text);
+    border:1px solid var(--color-border);border-radius:var(--radius-m);
+    box-shadow:var(--shadow-toast);padding:var(--space-4);
+    width:min(560px,100%);max-height:calc(100dvh - var(--space-6));overflow-y:auto;
+    display:flex;flex-direction:column;gap:var(--space-3);
+  }
+  #channelDialog h2{margin:0;font-size:15px;line-height:21px}
+  #channelDialog p{margin:0;color:var(--color-text-muted)}
+  #channelDialogText{
+    width:100%;resize:vertical;min-height:96px;
+    padding:var(--space-2) var(--space-3);
+    border:1px solid var(--color-border-strong);border-radius:var(--radius-s);
+    background:var(--color-surface);color:var(--color-text);
+    font-family:ui-monospace,"SF Mono",Consolas,"Roboto Mono",monospace;
+    font-size:11px;line-height:15px;
+  }
+  #channelDialogText:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px}
+  .channel-dialog-actions{display:flex;justify-content:flex-end;gap:var(--space-2);flex-wrap:wrap}
+
+  /* ---------- 窓 ---------- */
+  #panes{display:flex;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-3);align-items:flex-start}
+  .pane{
+    position:relative;container-type:inline-size;order:var(--pane-order,0);
+    background:var(--color-surface);border:1px solid var(--color-border);
+    border-radius:var(--radius-m);
+    padding:var(--space-2);display:flex;flex-direction:column;gap:6px;min-width:0;
+    flex:1 1 384px;max-width:100%;
+  }
+  /* 既定は映像＋下部1段バー（メイン・ポップ・詳細｜音量・消音・pan・L/C/R）。
+     タイトルは出さず、ボタンは横paddingを詰めて短いラベルにし、スライダーが
+     縮むことで十字レイアウトの狭い窓でも折り返さず1段に収める。
+     ボタンの高さ28pxは維持してヒットエリアを確保する */
+  .pane-bar{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0}
+  .pane-bar button{padding:3px;flex:none}
+  .pane-bar .field{gap:0;min-width:0}
+  .pane-bar .field>span{display:none}
+  .pane-bar .vol-field{flex:1 1 0}
+  .pane-bar .pan-field{flex:1.4 1 0}
+  /* 狭い窓では間隔だけさらに詰める（折り返しはしない） */
+  @container (max-width:480px){
+    .pane-bar{gap:var(--space-1)}
+    .pane-quick{gap:var(--space-1)}
+    .pane-bar .pan-row button{min-width:20px}
+  }
+  /* メイン＋サブ／横並び: サイズだけで区別し、並びはorder（--pane-order）で決める。
+     DOM自体は動かさないのでiframeは再読み込みされない。
+     幅はflex-growで余りを分け合い、各行が端まで並ぶ（4つ並ぶ行は
+     横幅いっぱいに広がる）。ただしmax-widthで上限を付け、最後の行に
+     1〜2個しか無い窓や、窓が1個だけのときに横幅いっぱいまで
+     引き伸ばされてデカくなるのは防ぐ */
+  #panes.mode-main .pane.is-main{flex:2.2 1 600px;max-width:960px}
+  #panes.mode-main .pane:not(.is-main){flex:1 1 384px;max-width:640px}
+  #panes.mode-grid .pane{flex:1 1 432px;max-width:640px}
+  .pane.is-main{border-color:var(--color-border-strong);box-shadow:var(--shadow-main)}
+  .pane-head{display:flex;align-items:center;gap:var(--space-1);min-width:0;flex:none;flex-wrap:nowrap}
+  .main-tag{flex:none;font-size:11px;line-height:15px;font-weight:700;color:var(--color-on-accent);background:var(--color-accent);border-radius:var(--radius-s);padding:2px 4px}
+  .player-wrap{
+    position:relative;width:100%;aspect-ratio:16/9;background:var(--color-video-bg);
+    border-radius:var(--radius-s);overflow:hidden;min-height:160px;
+  }
+  /* Twitch埋め込みの最小サイズ目安 400x300 を、画面幅が許す限り確保する */
+  @media (min-width:480px){.player-wrap{min-height:300px}}
+  .player-wrap iframe,.player-wrap>div{position:absolute;inset:0;width:100%!important;height:100%!important;border:0}
+  /* 窓の並び替え: 映像上部中央の小さな半透明グリップ（ホバー／
+     フォーカス時だけ表示）を掴んでドラッグする。判定はこの
+     グリップ部分だけ（横64px×縦16px）で、それ以外の映像部分は
+     プレイヤー操作の邪魔をしない。ドラッグ中は窓が浮いて追随し、
+     元の場所には破線のプレースホルダが残ってドロップ位置を示す。
+     DOMは動かさずorderだけ変えるのでiframeは再読み込みされない */
+  .pane-drag-handle{
+    position:absolute;top:var(--space-1);left:50%;z-index:7;
+    width:64px;height:16px;min-height:0;padding:0;margin:0 0 0 -32px;
+    border:1px solid rgba(255,255,255,.28);
+    border-radius:var(--radius-pill);
+    background:rgba(12,12,16,.55);
+    color:transparent;font-size:0;line-height:0;cursor:grab;
+    opacity:0;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;transform:none;
+    transition:opacity var(--motion-fast) ease-out,background var(--motion-fast) ease-out;
+  }
+  .pane-drag-handle::after{
+    content:"";position:absolute;left:50%;top:50%;width:32px;height:8px;
+    margin:-4px 0 0 -16px;
+    background-image:radial-gradient(circle,rgba(255,255,255,.92) 1.3px,transparent 1.4px);
+    background-size:8px 4px;background-position:center;
+  }
+  .pane:hover .pane-drag-handle,.pane:focus-within .pane-drag-handle{opacity:1;pointer-events:auto}
+  /* 窓の実時刻（日付＋時:分:秒）。左端に置き、マウスオーバー／フォーカス
+     している間だけ表示する（普段は映像を塞がない）。クリックは通す。
+     同期モード専用（.sync-only）でリアルタイムでは出ない */
+  /* .player-wrap>div の全面配置（width/heightは!important）より優先させる */
+  .player-wrap>.pane-time{
+    position:absolute;top:var(--space-1);left:var(--space-1);right:auto;bottom:auto;z-index:6;
+    width:auto!important;height:16px!important;margin:0;padding:0 var(--space-2);
+    display:flex;align-items:center;justify-content:center;
+    border:1px solid rgba(255,255,255,.28);border-radius:var(--radius-pill);
+    background:rgba(12,12,16,.55);color:var(--color-on-video);
+    font-size:11px;line-height:14px;pointer-events:none;user-select:none;
+    opacity:0;transition:opacity var(--motion-fast) ease-out;
+  }
+  .player-wrap>.pane-time[hidden]{display:none!important}
+  .pane:hover .pane-time,.pane:focus-within .pane-time{opacity:1}
+  .pane.dragging .pane-time{opacity:0}
+  /* ホバーが無い環境ではマウスオーバー表示ができないため出さない */
+  @media (hover:none){.pane-time{display:none!important}}
+  .pane-drag-handle:hover{background:rgba(12,12,16,.78)}
+  .pane-drag-handle:focus-visible{opacity:1;pointer-events:auto;outline-offset:2px}
+  .pane-drag-handle:active{cursor:grabbing;transform:none}
+  @media (hover:none){.pane-drag-handle{opacity:.5;pointer-events:auto}}
+  .pane.dragging{
+    position:fixed;z-index:60;margin:0;flex:none!important;
+    box-shadow:0 16px 40px rgba(0,0,0,.36);opacity:.96;cursor:grabbing;
+  }
+  .pane.dragging .pane-drag-handle{opacity:1;pointer-events:auto;cursor:grabbing}
+  .pane-placeholder{
+    order:var(--pane-order,0);flex:none;min-width:0;
+    border:2px dashed var(--color-border-strong);border-radius:var(--radius-m);
+    background:var(--color-surface-2);opacity:.55;
+  }
+  #panes.mode-cross .pane-placeholder{align-self:start;justify-self:start}
+  body.dragging-pane{user-select:none;-webkit-user-select:none;cursor:grabbing}
+  body.dragging-pane .player-wrap iframe{pointer-events:none}
+  /* 窓の削除は映像右上の小さく薄い×のみ（見た目は20pxの円、判定は28px）。
+     窓ホバー時だけ表示し、×自体にホバーで濃くなる */
+  .pane-close{
+    position:absolute;top:var(--space-1);right:var(--space-1);z-index:8;
+    width:28px;height:28px;min-height:0;padding:0;margin:0;
+    border:0;border-radius:var(--radius-pill);background:transparent;color:var(--color-on-video);
+    font-size:14px;line-height:18px;cursor:pointer;
+    opacity:0;pointer-events:none;
+    transition:opacity var(--motion-fast) ease-out;
+  }
+  .pane-close::before{
+    content:"";position:absolute;left:50%;top:50%;width:20px;height:20px;
+    margin:-10px 0 0 -10px;border-radius:var(--radius-pill);
+    background:rgba(12,12,16,.48);z-index:-1;
+    transition:background var(--motion-fast) ease-out;
+  }
+  .pane:hover .pane-close,.pane:focus-within .pane-close{opacity:.6;pointer-events:auto}
+  .pane-close:hover,.pane-close:focus-visible{opacity:1;background:transparent}
+  .pane-close:hover::before,.pane-close:focus-visible::before{background:rgba(12,12,16,.84)}
+  @media (hover:none){.pane-close{opacity:.55;pointer-events:auto}}
+  .pane-controls{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:end}
+  .pane-quick{flex:1 1 auto;min-width:0;flex-wrap:nowrap;gap:6px;justify-content:flex-end;align-items:center}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field>span{font-size:11px;line-height:15px;color:var(--color-text-muted)}
+  .field input[type="datetime-local"]{width:196px;max-width:100%}
+  .field input[type="number"]{width:88px}
+  .vol{display:flex;align-items:center;gap:var(--space-1);min-width:0}
+  .vol input[type="range"]{width:64px;min-width:20px;flex:1 1 auto;accent-color:var(--color-accent);height:28px;margin:0}
+  /* 消音／消音中で幅が変わらないよう固定する */
+  .mute-btn{min-width:44px}
+  .pan-row{display:flex;align-items:center;gap:var(--space-1);flex-wrap:nowrap;min-width:0}
+  .pan-row input[type="range"]{width:80px;min-width:20px;flex:1 1 auto;accent-color:var(--color-accent);height:28px;margin:0}
+  .pan-row button{min-width:24px}
+  /* 再生エラー（埋め込み無効など）の理由を窓内に出す小さな通知。
+     映像下部に小さく置き、操作を塞がないようクリックは通す。
+     .player-wrap>div の全面配置より優先させるため寸法を明示する */
+  .pane-error{
+    position:absolute;left:var(--space-2);bottom:var(--space-2);z-index:6;
+    width:auto!important;height:auto!important;max-width:calc(100% - var(--space-4));
+    padding:var(--space-1) var(--space-2);border-radius:var(--radius-s);
+    background:var(--color-overlay);color:var(--color-warning-overlay);
+    font-size:11px;line-height:15px;pointer-events:none;
+  }
+  .pane-actions{display:flex;flex-wrap:wrap;gap:6px}
+  [hidden]{display:none!important}
+  .popup-tag{flex:none;font-size:11px;line-height:15px;font-weight:700;background:var(--color-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-s);padding:0 6px}
+  .pane-detail{display:flex;flex-direction:column;gap:var(--space-2)}
+  /* 画面右下の小さく薄い下部バーON/OFF（ホバーで濃くなる） */
+  #barToggle{
+    position:fixed;right:var(--space-2);z-index:60;
+    bottom:calc(var(--space-2) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    padding:3px 10px;border-radius:var(--radius-pill);
+    font-size:11px;line-height:15px;min-height:24px;
+    background:var(--color-toolbar-bg);backdrop-filter:blur(8px);
+    color:var(--color-text-muted);opacity:.6;
+    transition:opacity var(--motion-fast) ease-out,color var(--motion-fast) ease-out;
+  }
+  #barToggle:hover,#barToggle:focus-visible{opacity:1;color:var(--color-text)}
+  body.display-mode #barToggle{display:none}
+  /* 下部バー非表示時はその分映像を大きくする（十字ではセル高さが映像に回る） */
+  html.bars-hidden .pane-bar,html.bars-hidden .pane-detail{display:none}
+  html.bars-hidden .pane{gap:0}
+  /* ポップアップ中の窓（メイン側）: 下部バーは出さず「ポップアップ中／戻す」だけ。
+     窓自体も小さくし、他の窓がその分大きくなる */
+  .popup-min{display:none;align-items:center;gap:6px}
+  .pane.is-popup .pane-bar,.pane.is-popup .pane-detail{display:none!important}
+  .pane.is-popup .popup-min{display:flex}
+  .pane.is-popup{flex:0 1 240px!important}
+  #panes.mode-cross .pane.is-popup{
+    justify-self:start;align-self:start;width:min(288px,100%);height:auto;
+  }
+  #panes.mode-cross .pane.is-popup .player-wrap{flex:none;aspect-ratio:16/9}
+
+  /* ---------- 十字レイアウト（格子。列数・高さはJSが窓数と画面高さから決める） ---------- */
+  #panes.mode-cross{
+    display:grid;gap:var(--space-3);padding:var(--space-3);align-items:stretch;
+    grid-template-columns:repeat(var(--cross-cols,2),minmax(0,1fr));
+  }
+  #panes.mode-cross .pane{flex:none;height:100%;min-height:0;overflow:hidden}
+  #panes.mode-cross .pane-bar,
+  #panes.mode-cross .pane-detail{flex:none}
+  #panes.mode-cross .player-wrap{flex:1 1 0;min-height:0;aspect-ratio:auto}
+
+  /* ---------- 表示専用ポップアップ（?display=1） ---------- */
+  #displayRoot{display:none}
+  body.display-mode .toolbar,body.display-mode #empty,body.display-mode #panes{display:none!important}
+  body.display-mode #displayRoot{
+    display:flex;flex-direction:column;height:100dvh;background:var(--color-video-bg);position:relative;
+  }
+  /* 上部バーは完全になし。表示UIを一切出さず映像のみ全面。
+     全画面はダブルクリック（通常）／Fキー（サブ画面優先）で切り替える */
+  .display-player-wrap{position:relative;flex:1;min-height:0;background:var(--color-video-bg)}
+  .display-player-wrap iframe,.display-player-wrap>div{
+    position:absolute;inset:0;width:100%!important;height:100%!important;border:0}
+  #displayPlaceholder{
+    display:flex;align-items:center;justify-content:center;text-align:center;
+    color:var(--color-on-overlay);padding:var(--space-4);font-size:13px;line-height:18px}
+
+  /* ---------- 使い方 ---------- */
+  #empty{
+    margin:var(--space-4);border:1px dashed var(--color-border-strong);
+    border-radius:var(--radius-m);background:var(--color-surface);
+    padding:var(--space-4);color:var(--color-text-muted);max-width:840px;
+  }
+  #empty h2{color:var(--color-text);font-size:18px;line-height:24px;margin:0 0 var(--space-2)}
+  #empty ol{margin:0;padding-left:var(--space-4)}
+  #empty li{margin:6px 0}
+  /* Compact（〜599px）: 1列に積み、余白はスケールの段を下げる */
+  @media (max-width:599px){
+    .toolbar{padding:6px var(--space-2)}
+    .row{gap:6px var(--space-3)}
+    /* 狭い画面ではグループ自体が画面幅まで縮み、中のボタンが折り返す */
+    .tb-group{flex:0 1 auto;min-width:0}
+    .tb-group.grow{flex:1 1 100%}
+    #panes{padding:var(--space-3);gap:var(--space-3)}
+    .pane{flex-basis:100%!important}
+    #panes .pane.is-popup{flex-basis:min(240px,100%)!important}
+    .field input[type="datetime-local"]{width:196px}
+    #masterInput{flex:1 1 176px}
+    #empty{margin:var(--space-3);padding:var(--space-3)}
+  }
+</style>
+</head>
+<body>
+
+<div id="displayRoot" hidden>
+  <div id="displayPlayerWrap" class="display-player-wrap">
+    <div id="displayPlaceholder">メイン画面で窓の「ポップ」を押してください。音が出ない場合は、この画面を一度クリックしてください。全画面はダブルクリック、サブ画面で全画面はFキーです。</div>
+  </div>
+</div>
+
+<div id="toolbarWrap">
+<div class="toolbar" id="toolbar">
+  <!-- 同期／リアルタイム切替は左端に固定し、再生・スキップもその右に置く。
+       モード切替で出入りするのはマスター実時刻まわりだけなので、
+       切替ボタン（と再生・スキップ）の位置は動かず、URL欄の幅が吸収する -->
+  <div class="row">
+    <div class="tb-group">
+      <span class="seg" role="group" aria-label="表示モード切替">
+        <button id="modeSync" type="button" class="on" aria-pressed="true" title="同期モード（全窓を同じ実時刻の場面に揃える）">同期</button>
+        <button id="modeRealtime" type="button" aria-pressed="false" title="ライブ視聴（同期を切り、各窓を独立に再生する。実時刻は表示しない。±スキップは全窓まとめて相対シーク）">ライブ</button>
+      </span>
+      <button id="syncBtn" class="primary icon-btn" type="button" title="同期再生（全窓を同じ実時刻の場面に揃えて再生）" aria-label="同期再生">▶</button>
+      <button id="pauseBtn" class="icon-btn" type="button" title="全停止（全窓を停止。マスター実時刻に停止時点が入る）" aria-label="全停止">■</button>
+      <button id="muteAllBtn" type="button" disabled aria-pressed="false" title="全窓を消音する" aria-label="全窓を消音する">全消音</button>
+      <span class="seg skip-seg" role="group" aria-label="全窓まとめて移動">
+        <button class="skipBtn" type="button" data-skip="-60" title="全窓を1分戻す" aria-label="全窓を1分戻す">-1m</button>
+        <button class="skipBtn" type="button" data-skip="-5" title="全窓を5秒戻す" aria-label="全窓を5秒戻す">-5s</button>
+        <button class="skipBtn" type="button" data-skip="5" title="全窓を5秒進める" aria-label="全窓を5秒進める">+5s</button>
+        <button class="skipBtn" type="button" data-skip="60" title="全窓を1分進める" aria-label="全窓を1分進める">+1m</button>
+      </span>
+    </div>
+    <div class="tb-group sync-only">
+      <span class="label">マスター実時刻</span>
+      <input id="masterInput" type="datetime-local" step="1" aria-label="マスター実時刻（空欄ならメイン窓の現在位置を基準）">
+      <span id="masterClock" class="mono" title="現在のマスター実時刻（時:分:秒）" aria-hidden="true" hidden></span>
+    </div>
+    <div class="tb-group grow">
+      <input id="urlInput" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+        placeholder="URLを貼って追加"
+        aria-label="追加する配信のURL（watch・live・shorts・twitch.tv/チャンネル・videos/ID）">
+      <button id="addBtn" class="primary" type="button">追加</button>
+      <button id="clearBtn" class="danger" type="button" disabled title="追加した配信をすべて消す" aria-label="追加した配信をすべて消す">クリア</button>
+    </div>
+    <div class="tb-group">
+      <span class="layout-menu-wrap">
+        <button id="layoutBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="レイアウト切替（現在：十字）"
+          aria-controls="layoutMenu" title="レイアウト切替"><span id="layoutBtnLabel">十字</span><span class="layout-caret" aria-hidden="true">▾</span></button>
+        <span id="layoutMenu" role="menu" aria-label="レイアウト切替" hidden>
+          <button type="button" role="menuitemradio" aria-checked="false" data-layout="main" aria-label="メイン＋サブ" title="メイン＋サブ"><span class="check" aria-hidden="true">✓</span>メイン＋サブ</button>
+          <button type="button" role="menuitemradio" aria-checked="false" data-layout="grid" aria-label="横並び"><span class="check" aria-hidden="true">✓</span>横並び</button>
+          <button type="button" role="menuitemradio" aria-checked="true" data-layout="cross" class="on" aria-label="十字" title="3窓以上を格子状に区分けする（4窓なら2×2の十字）"><span class="check" aria-hidden="true">✓</span>十字</button>
+        </span>
+      </span>
+      <button id="themeBtn" type="button" aria-pressed="false" title="ライト／ダークテーマを切り替える">ダーク</button>
+      <button id="channelImportBtn" type="button" title="Import：Exportした文字列を貼り付けると、配信中のチャンネルだけを確認して配置します（bat起動時のみ）">Import</button>
+      <span class="layout-menu-wrap">
+        <button id="channelExportBtn" type="button" aria-haspopup="menu" aria-expanded="false"
+          aria-controls="exportMenu" title="Export：共有するものを選んで文字列にし、クリップボードへコピーします">Export</button>
+        <span id="exportMenu" role="menu" aria-label="Exportの種類" hidden>
+          <button type="button" role="menuitem" data-export="channels">チャンネルを共有</button>
+          <button type="button" role="menuitem" data-export="streams">配信を共有</button>
+        </span>
+      </span>
+    </div>
+  </div>
+</div>
+<button id="toolbarTab" type="button" aria-controls="toolbar" aria-expanded="true"
+  aria-label="上部メニューを隠す" title="上部メニューを隠す"></button>
+</div>
+
+<div id="toast" role="alert"></div>
+
+<div id="channelDialogOverlay" hidden>
+  <div id="channelDialog" role="dialog" aria-modal="true" aria-labelledby="channelDialogTitle">
+    <h2 id="channelDialogTitle">Import</h2>
+    <p id="channelDialogDesc">Exportした文字列を貼り付けてください。各チャンネルが配信中かを確認し、配信中のものだけを配置します（現在の窓と置き換えます。配信中が0件の場合は現在の窓を残します）。</p>
+    <textarea id="channelDialogText" rows="6" spellcheck="false" autocomplete="off"
+      placeholder='[{"platform":"youtube","channelId":"UC...","name":"..."},{"platform":"twitch","login":"...","name":"..."}]'
+      aria-label="Exportしたチャンネル文字列"></textarea>
+    <div class="channel-dialog-actions">
+      <button id="channelDialogCancel" type="button">キャンセル</button>
+      <button id="channelDialogRun" class="primary" type="button">配信中を確認して配置</button>
+    </div>
+  </div>
+</div>
+
+<button id="barToggle" type="button" aria-pressed="true"
+  title="全窓の下部バー（音量・panなど）を表示／非表示する">下バー ON</button>
+
+<div id="empty">
+  <h2>使い方</h2>
+  <ol>
+    <li>上の欄にYouTube / TwitchのURL（配信中・アーカイブどちらでも可）を貼って「追加」を押してください。見たい数だけ繰り返せます。窓を消すときは映像右上の×、全部消すときは「クリア」です。なお、埋め込みが無効な動画は表示できません。</li>
+    <li><b>同期</b>は、配信されていた実時間で全窓を同じ場面に揃えるモードです。配信開始日時は追加時に自動で取得されます（ずれている場合は各窓の「詳細」から手動で修正できます）。見たい実時刻を「マスター実時刻」に入れて▶を押してください。空欄のまま押すと、「メイン」と表示された窓の現在位置に他の窓が揃います。同期モードでは、上部のマスター実時刻の右に実時刻が時:分:秒で表示され、各窓ではマウスを乗せている間だけ左上に日付と実時刻が表示されます。同期中にメイン窓のシークバーを動かすと、その位置の実時刻が新しいマスター実時刻になり、他の窓もそこへ揃います。</li>
+    <li><b>ライブ</b>は同期をしないモードで、各窓が独立して再生されます。今配信中のものを並べて見る場合はこちらです。</li>
+    <li>▶は全窓の再生、■は全窓の停止、-1m / -5s / +5s / +1mは全窓まとめての移動、「全消音」は全窓まとめての消音／解除です。</li>
+    <li>並べ方はレイアウトボタン（メイン＋サブ／横並び／十字）で切り替えられます。窓の順番は、映像にマウスを乗せると上部中央に出る半透明のグリップを掴んでドラッグすると変えられます。</li>
+    <li>各窓の「ポップ」を押すと、その窓だけの表示専用ウィンドウが開きます。サブ画面に置いて全画面にできます（全画面はダブルクリック、サブ画面ではFキーです。音はポップ側で鳴ります）。</li>
+    <li>音量・消音・pan（音の左右振り分け）は各窓の下バーで調整できます。ただしpanが効くのは、専用拡張機能をブラウザに入れた場合だけです。</li>
+    <li><b>Export</b>は、共有するものを選んで文字列にしてコピーします。「チャンネルを共有」は今配置しているチャンネルの一覧で、<b>Import</b>に貼ると配信中のものだけを確認して配置します。「今見ている配信を共有」は今配置している配信・アーカイブそのものの一覧で、Importに貼るとそのまま同じ窓を配置します（どちらも現在の窓と置き換わります）。</li>
+  </ol>
+</div>
+
+<main id="panes" class="mode-cross" aria-label="配信の窓一覧"></main>
+
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script src="https://player.twitch.tv/js/embed/v1.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ================= 状態 ================= */
+var STORAGE_KEY = "archive-sync-viewer-v1";
+var panes = [];            // {id,type,kind,vid,label,start,offset,volume,muted}
+var players = {};          // id -> {obj, ready, state, lastSeekAt, pendingSeek, pendingPlay}
+var mainId = null;
+var layout = "cross";       // "main" | "grid"（横並び） | "cross"（十字）
+var viewMode = "sync";     // "sync"（同期） | "realtime"（リアルタイム視聴＝同期を切る）
+var sync = { active:false, masterEpoch:0, startedAt:0 }; // masterEpoch: 同期開始時点の実時刻(ms)
+var uidSeq = 0;
+
+/* 表示専用ポップアップ（?display=1） */
+var isDisplayMode = false;
+try { isDisplayMode = new URLSearchParams(location.search).get("display") === "1"; } catch(e){}
+var popupRef = null, popupTargetId = null, popupPrevMuted = false;
+var displayPane = null, displayTargetKey = null, displayLastState = null;
+var displayRtSeekedKey = null;   // リアルタイム表示側の初回位置合わせ済み対象
+var rtSeekSeq = 0;               // リアルタイムの±スキップ通し番号（ポップ側を追随させる）
+var displayLastSeekSeq = null;   // 表示側が処理済みのスキップ通し番号
+var DISPLAY_STORAGE_KEY = "sync-viewer-display-state-v1";
+var DISPLAY_READY_KEY = "sync-viewer-display-ready-v1";
+var bc = null;
+try { if ("BroadcastChannel" in window) bc = new BroadcastChannel("sync-viewer"); } catch(e){ bc = null; }
+
+var $ = function(id){ return document.getElementById(id); };
+var panesEl = $("panes"), toastEl = $("toast");
+
+/* 成功・案内メッセージは原則出さない。失敗時（"err"）と、Import/Exportの
+   結果などユーザーが結果を知る必要がある場合（"toast"）だけ下部トーストで知らせる */
+var toastTimer = null;
+function setStatus(msg, kind){
+  if (kind !== "err" && kind !== "toast") return;
+  toastEl.textContent = msg;
+  toastEl.classList.toggle("info", kind === "toast");
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); },
+                           kind === "toast" ? 4500 : 5000);
+}
+function uid(){ return "p" + Date.now().toString(36) + (++uidSeq).toString(36); }
+function paneById(id){ for (var i=0;i<panes.length;i++) if (panes[i].id===id) return panes[i]; return null; }
+function mainPane(){ return paneById(mainId) || panes[0] || null; }
+
+/* ================= URL解析 ================= */
+function parseUrl(raw){
+  var s = String(raw||"").trim();
+  if (!s) return null;
+  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return {type:"yt", kind:"video", vid:s, label:"YouTube " + s};
+  var u;
+  try { u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s); }
+  catch(e){ return null; }
+  var host = u.hostname.replace(/^(www\.|m\.|music\.)/,"").toLowerCase();
+  var seg = u.pathname.split("/").filter(Boolean);
+
+  if (host === "youtu.be" && seg[0]) return yt(seg[0]);
+  if (host === "youtube.com" || host === "youtube-nocookie.com"){
+    if (u.pathname === "/watch" && u.searchParams.get("v")) return yt(u.searchParams.get("v"));
+    if (seg[0]==="live" && seg[1]) return {type:"yt", kind:"live", vid:seg[1], label:"YouTube " + seg[1]};
+    if ((seg[0]==="shorts"||seg[0]==="embed"||seg[0]==="v") && seg[1]) return yt(seg[1]);
+    return null;
+  }
+  if (host === "twitch.tv"){
+    if (seg[0]==="videos" && seg[1]) return {type:"tw", kind:"vod", vid:seg[1].replace(/^v/,""), label:"Twitch VOD " + seg[1]};
+    if (seg[0] && ["directory","search","settings","subscriptions","inventory","drops","wallet"].indexOf(seg[0]) < 0)
+      return {type:"tw", kind:"live", vid:seg[0].toLowerCase(), label:"Twitch " + seg[0]};
+    return null;
+  }
+  if (host === "player.twitch.tv"){
+    var ch = u.searchParams.get("channel"), vd = u.searchParams.get("video");
+    if (vd) return {type:"tw", kind:"vod", vid:vd.replace(/^v/,""), label:"Twitch VOD " + vd};
+    if (ch) return {type:"tw", kind:"live", vid:ch.toLowerCase(), label:"Twitch " + ch};
+    return null;
+  }
+  return null;
+  function yt(id){ return {type:"yt", kind:"video", vid:id, label:"YouTube " + id}; }
+}
+function originalUrl(p){
+  if (p.type==="yt") return "https://www.youtube.com/watch?v=" + encodeURIComponent(p.vid);
+  if (p.kind==="vod") return "https://www.twitch.tv/videos/" + encodeURIComponent(p.vid);
+  return "https://www.twitch.tv/" + encodeURIComponent(p.vid);
+}
+
+/* ================= 時刻まわり ================= */
+function pad(n){ return (n<10?"0":"") + n; }
+function fmtClock(epochMs){
+  var d = new Date(epochMs);
+  return d.getFullYear()+"/"+pad(d.getMonth()+1)+"/"+pad(d.getDate())+" "+
+         pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+}
+/* 同期時刻の表示用（時:分:秒だけ。日付は出さない） */
+function fmtHms(epochMs){
+  var d = new Date(epochMs);
+  return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+}
+function toInputValue(epochMs){
+  var d = new Date(epochMs);
+  return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+
+         "T"+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+}
+function startEpoch(p){ // 配信開始日時 -> ms（未設定はnull）
+  if (!p.start) return null;
+  var t = new Date(p.start).getTime();
+  return isFinite(t) ? t : null;
+}
+// 窓の現在位置が指す実時刻(ms)。開始日時未設定ならnull
+function paneRealEpoch(p, posSec){
+  var st = startEpoch(p);
+  if (st==null || posSec==null) return null;
+  return st + (posSec - (p.offset||0)) * 1000;
+}
+// マスター実時刻における窓の期待再生位置(秒)
+function expectedPos(p, masterEpoch){
+  var st = startEpoch(p);
+  if (st==null) return null;
+  return (masterEpoch - st)/1000 + (p.offset||0);
+}
+/* ライブ（オンタイム）窓か。TwitchチャンネルとYouTube /live/ はURL時点で確定。
+   watch URLのYouTubeライブは自動取得（isLiveNow）やプレイヤー情報で後から分かる */
+function isLivePane(p){ return !!p && (p.kind === "live" || p.isLiveNow === true); }
+function currentMasterEpoch(){
+  return sync.masterEpoch + (Date.now() - sync.startedAt);
+}
+
+/* ================= 配信開始日時の自動取得（localhost版のみ） ================= */
+/* localhost版のローカルサーバーが同一オリジンで /api/meta を提供する前提。
+   それ以外の場所（スペース表示等）では一切試みず、手動入力のままにする。 */
+var isLocalHost = true;   // Web版: Pages Functionsが同一オリジンで /api/meta を提供する
+function metaPlatform(p){
+  if (p.type === "yt") return "youtube";
+  return p.kind === "vod" ? "twitch-video" : "twitch-channel";
+}
+function fetchStart(p, force, quiet){
+  if (isDisplayMode) return;   // 表示専用側では自動取得を走らせない
+  if (!isLocalHost){
+    if (force) setStatus("開始日時の自動取得はlocalhost版（bat起動）でのみ有効です。ここでは手動で入力してください。", "err");
+    return;
+  }
+  /* 自動取得でも、ライブ判定（isLiveNow）の更新と、ライブ窓の開始日時の
+     取り直し（Twitchチャンネルは配信ごとに開始時刻が変わる）のため取得自体は行う。
+     手動修正済みの開始日時は上書きしない（下のthen側で判定） */
+  var url = "/api/meta?platform=" + encodeURIComponent(metaPlatform(p)) +
+            "&id=" + encodeURIComponent(p.vid);
+  if (force) setStatus("「" + p.label + "」の開始日時を取得中…");
+  fetch(url, {headers:{"Accept":"application/json"}})
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      if (!paneById(p.id)) return;                 // 取得中に窓が削除された
+      var wasLive = isLivePane(p);
+      /* Export用にチャンネルを特定しておく（YouTube: channelId/author、
+         Twitch VOD: channelLogin/author） */
+      if (data && data.ok){
+        if (p.type === "yt" && data.channelId)
+          p.channel = {platform:"youtube", channelId:String(data.channelId),
+                       name:data.author ? String(data.author) : ((p.channel && p.channel.name) || "")};
+        else if (p.type === "tw" && data.channelLogin)
+          p.channel = {platform:"twitch", login:String(data.channelLogin).toLowerCase(),
+                       name:data.author ? String(data.author) : ((p.channel && p.channel.name) || "")};
+        if (p.channel) save();
+      }
+      if (data && data.ok && typeof data.isLiveNow === "boolean"){
+        p.isLiveNow = data.isLiveNow;
+        /* /live/ URLでも配信が終わっていればアーカイブとして扱う */
+        if (!data.isLiveNow && p.type === "yt" && p.kind === "live") p.kind = "video";
+      }
+      var t = data && data.ok && data.startTimestamp ? Date.parse(data.startTimestamp) : NaN;
+      if (isFinite(t)){
+        /* 開始日時を入れるのは、再取得・未入力・ライブ窓のときだけ。
+           アーカイブの入力済み値と手動修正値は自動取得で上書きしない */
+        if (force || (!p.startManual && (!p.start || wasLive || p.isLiveNow))){
+          p.start = toInputValue(t);
+          p.startManual = false;
+          if (p._dom) p._dom.startInput.value = p.start;
+        }
+        save(); tick(); broadcastDisplay();
+        setStatus("「" + p.label + "」の開始日時を自動取得しました: " + fmtClock(t) +
+          (data.isLiveNow ? "（ライブ中）" : "") + "。違う場合は手動で修正できます。", "ok");
+      } else if (!quiet) {
+        setStatus("「" + p.label + "」の開始日時を自動取得できませんでした" +
+          (data && data.error ? "（" + data.error + "）" : "") +
+          "。手動で入力してください。", "err");
+      }
+    })
+    .catch(function(){
+      if (!paneById(p.id) || quiet) return;
+      setStatus("「" + p.label + "」の開始日時を自動取得できませんでした（ローカルサーバーに接続できません）。手動で入力してください。", "err");
+    });
+}
+
+/* ================= pan（bat起動時のみ有効） ================= */
+/* 適用手順: (1) bat同梱拡張機能へ postMessage {type:'syncpan-set', pan:-1..1}
+   を送り {type:'syncpan-ack', pan, ok} を約3秒待つ。YouTube埋め込みは
+   サイト分離で親から直接触れないため、こちらが本命。
+   (2) ackが無ければ従来の直接注入（iframe内アクセス。Twitch等で効く）。
+   (3) どちらも駄目でもすぐには知らせない。iframeや拡張機能の準備が
+       遅れているだけでも最初のackは返らないため、ack待ちの後に
+       さらに猶予（PAN_HINT_GRACE_MS）を置き、その間も定期tickから
+       再送して、猶予が過ぎてもackが一度も返っていない窓だけに
+       原因別のヒントを出す（無言で効かない状態にもしない）。
+       ackが返ったことのある窓ではヒントを出さない。panの状態表示は出さず、
+       ヒントトーストは繰り返さず1回だけ出す。
+   現在のEdge/Chromeは --load-extension を無視するため、拡張機能は初回だけ
+   setup-extension.bat 経由で手動読み込みして専用プロファイルに入れる。
+   読み込まれていると content script が
+   document.documentElement.dataset.syncpanExtension='1' を立てるので、
+   それで「拡張機能そのものが無い」のか「あるのにackが来ない」のかを分ける。
+   pan=0の間は音声グラフに接続しない（無音化リスク回避）。 */
+function panExtensionLoaded(){
+  return document.documentElement.dataset.syncpanExtension === "1";
+}
+var panHintToastShown = false;   // ヒントトーストはページ全体で1回だけ（効くようになったらリセット）
+var PAN_HINT_GRACE_MS = 5000;    // ack待ち（約3秒）の後、さらにこの猶予を置いてから知らせる
+function fmtPan(v){ return v < 0 ? "L" + (-v) : v > 0 ? "R" + v : "C (0)"; }
+
+/* iframe側のwindowで実行されるブリッジ。クロージャに依存しない自己完結関数にすること */
+function panBridge(win){
+  var doc = win.document;
+  if (typeof win.__syncPanSetPan === "function") return;
+  var panVal = 0, ctx = null, panner = null, source = null, connectedEl = null;
+  function findVideo(){
+    var vids = doc.querySelectorAll("video"), best = null, bestArea = -1;
+    for (var i = 0; i < vids.length; i++){
+      var r = vids[i].getBoundingClientRect();
+      var area = r.width * r.height;
+      if (area > bestArea){ bestArea = area; best = vids[i]; }
+    }
+    return best;
+  }
+  function apply(){
+    if (panVal === 0 && !connectedEl) return;   // 未接続の間は触らない
+    var v = findVideo();
+    if (!v) return;
+    try {
+      if (!ctx){
+        var AC = win.AudioContext || win.webkitAudioContext;
+        if (!AC) return;
+        ctx = new AC();
+        panner = ctx.createStereoPanner();
+        var gain = ctx.createGain();
+        gain.gain.value = 1;                    // 音量はプレーヤーAPI側で制御
+        panner.connect(gain);
+        gain.connect(ctx.destination);
+      }
+      if (connectedEl !== v){
+        if (source){ try { source.disconnect(); } catch(e){} source = null; }
+        source = ctx.createMediaElementSource(v);
+        source.connect(panner);
+        connectedEl = v;
+      }
+      panner.pan.value = Math.max(-1, Math.min(1, panVal / 100));
+      if (ctx.state === "suspended") ctx.resume();
+    } catch(e){}
+  }
+  win.__syncPanSetPan = function(p){ panVal = p; apply(); };
+  win.setInterval(apply, 1000);   // video要素の出現・差し替えに追随する
+}
+
+/* ヒントの予約を取り消す（ackが返った・有効になった・panを0に戻した等） */
+function cancelPanHint(p){
+  if (!p) return;
+  clearTimeout(p._panHintTimer);
+  p._panHintTimer = null;
+  p._panHinted = false;
+  p._panHintWanted = false;
+}
+/* 原因別のヒント文。localhost（bat起動）なのに拡張機能の目印が無ければ
+   未導入、目印があるのにackが来なければ応答なし、localhost以外では
+   bat＋拡張機能が要ることを伝える */
+function panHintText(){
+  if (isLocalHost && !panExtensionLoaded())
+    return "panを有効にするには、専用拡張機能の導入が必要です";
+  if (!isLocalHost)
+    return "panを有効にするには、batから開いて専用拡張機能を導入してください（setup-extension.bat）";
+  return "panの応答がありません。動画を一度クリックするか、ページを再読み込みしてみてください";
+}
+/* 猶予後に、まだ一度もackが返っていない場合だけヒントを出す。
+   トーストはユーザーがpanを動かしたとき（_panHintWanted）だけにし、
+   復元直後などの自動再送では何も表示しない */
+function schedulePanHint(p){
+  if (p._panEverAcked || p._panDirectOk || p._panHintTimer || p._panHinted) return;
+  p._panHintTimer = setTimeout(function(){
+    p._panHintTimer = null;
+    if (p._panEverAcked || p._panDirectOk || p._panExtOk) return;
+    if ((p.pan || 0) === 0 && !p._panConnected) return;
+    if (panes.indexOf(p) < 0 && displayPane !== p) return;
+    p._panHinted = true;
+    if (p._panHintWanted && !panHintToastShown){
+      panHintToastShown = true;
+      setStatus(panHintText(), "toast");
+    }
+    p._panHintWanted = false;
+  }, PAN_HINT_GRACE_MS);
+}
+function panPending(p){
+  cancelPanHint(p);
+  p._panPending = !((p.pan || 0) === 0 && !p._panConnected);
+  if (p._panPending)
+    panHintToastShown = false;   // 拡張機能が生きているので、次に駄目なら改めて知らせる
+  return true;
+}
+function panUnavailable(p, quiet){
+  p._panPending = false;
+  /* ackが返ったことのある窓ではヒントを出さない。拡張機能は生きていて、
+     video未出現や自動再生制限で待機しているだけの可能性が高い */
+  if (p._panEverAcked || p._panDirectOk) return false;
+  if (!quiet) p._panHintWanted = true;
+  if (p._panHinted){
+    /* 猶予を過ぎてヒント表示済み。ユーザーが改めて動かしたときだけ
+       トーストを出し直す（原因が変わっていれば文面も追随する） */
+    if (!quiet && !panHintToastShown){
+      panHintToastShown = true;
+      p._panHintWanted = false;
+      setStatus(panHintText(), "toast");
+    }
+    return false;
+  }
+  /* まだ猶予中: 何も表示せず、ackが来れば予約したヒントを取り消す */
+  schedulePanHint(p);
+  return false;
+}
+function panOk(p){
+  cancelPanHint(p);
+  p._panPending = false;
+  if ((p.pan || 0) !== 0) p._panConnected = true;
+  panHintToastShown = false;   // 有効化できたので、次に駄目なら改めて知らせる
+  return true;
+}
+function paneIframe(p){
+  return p._dom ? p._dom.root.querySelector("iframe") : null;
+}
+/* 従来方式: iframe内へ直接ブリッジを注入する（アクセスできる場合のみ） */
+function tryDirectPan(p, quiet){
+  var iframe = paneIframe(p);
+  if (!iframe || !iframe.contentWindow) return panUnavailable(p, quiet);
+  var doc = null;
+  try { doc = iframe.contentDocument; } catch(e){ doc = null; }
+  if (!doc) return panUnavailable(p, quiet);
+  try {
+    if (typeof iframe.contentWindow.__syncPanSetPan !== "function"){
+      var script = doc.createElement("script");
+      script.textContent = "(" + panBridge.toString() + ")(window);";
+      (doc.head || doc.documentElement).appendChild(script);
+      script.remove();
+    }
+    if (typeof iframe.contentWindow.__syncPanSetPan !== "function"){
+      /* iframe側CSP等でscript挿入が効かなかった場合のフォールバック:
+         アクセス可能なiframeのwindowへ直接ブリッジを定義する */
+      panBridge(iframe.contentWindow);
+    }
+    if (typeof iframe.contentWindow.__syncPanSetPan !== "function")
+      return panUnavailable(p, quiet);
+    iframe.contentWindow.__syncPanSetPan(p.pan || 0);
+  } catch(e){
+    return panUnavailable(p, quiet);
+  }
+  p._panDirectOk = true;
+  return panOk(p);
+}
+function applyPan(p, quiet){
+  if ((p.pan || 0) === 0 && !p._panConnected){
+    cancelPanHint(p);   // 0に戻したらヒントは不要
+    return true;        // 未接続なら接続しない
+  }
+  if (!quiet) p._panHintWanted = true;   // ユーザー操作。効かなければ猶予後にヒントを出す
+  if (!p._dom) return false;
+  var iframe = paneIframe(p);
+  if (!iframe || !iframe.contentWindow){
+    if (!quiet) setStatus("プレイヤーの読み込みが終わってからpanが反映されます。", "err");
+    return false;
+  }
+  var value = (p.pan || 0) / 100;
+  /* ack待ちの間に値が変わったら、ack受信後（またはタイムアウト時）に最新値を送り直す。
+     定期再送（quiet）の待ち中にユーザーが動かした場合は、失敗時のヒント対象に格上げする */
+  if (p._panAckPending){
+    if (p._panSentValue !== value) p._panQueued = true;
+    if (!quiet) p._panSentQuiet = false;
+    return true;
+  }
+  /* 拡張機能で効いていて値も同じなら、5秒ごとの再送（video差し替え対策）だけにする */
+  if (p._panExtOk && p._panSentValue === value &&
+      Date.now() - (p._panLastAckAt || 0) < 5000)
+    return true;
+  p._panAckPending = true;
+  p._panQueued = false;
+  p._panSentValue = value;
+  p._panSentQuiet = !!quiet;
+  try {
+    iframe.contentWindow.postMessage({type:"syncpan-set", pan:value}, "*");
+  } catch(e){
+    p._panAckPending = false;
+    return tryDirectPan(p, quiet);
+  }
+  clearTimeout(p._panAckTimer);
+  p._panAckTimer = setTimeout(function(){
+    p._panAckPending = false;
+    p._panExtOk = false;
+    /* 拡張機能から応答なし → 従来の直接注入を試す。それも駄目でも
+       すぐには知らせず、猶予（PAN_HINT_GRACE_MS）後に未ackの場合だけ
+       ヒントを出す（panUnavailable側）。この後も定期tick（1秒ごと）が
+       applyPan を呼ぶので、ack待ち約3秒＋tick間隔で数秒おきに再送され、
+       拡張機能が後から有効になればackを受けて自動で有効になり、
+       予約したヒントは取り消される */
+    tryDirectPan(p, p._panSentQuiet);
+    if (p._panQueued || (p.pan || 0) / 100 !== p._panSentValue) applyPan(p, true);
+  }, 3000);
+  return true;
+}
+/* 拡張機能からのack。event.sourceが対象iframeのcontentWindowと一致する窓に紐付ける */
+window.addEventListener("message", function(ev){
+  var data = ev.data;
+  if (!data || data.type !== "syncpan-ack") return;
+  var candidates = panes.slice();
+  if (displayPane) candidates.push(displayPane);
+  for (var i = 0; i < candidates.length; i++){
+    var p = candidates[i];
+    var iframe = paneIframe(p);
+    if (!iframe || ev.source !== iframe.contentWindow) continue;
+    clearTimeout(p._panAckTimer);   // pending中も直接注入フォールバックには進まない
+    p._panAckPending = false;
+    p._panEverAcked = true;         // ackが返った窓では以後ヒントを出さない
+    cancelPanHint(p);
+    if (data.pending){
+      p._panExtOk = true;            // 拡張機能は生きている。再送は5秒間隔に抑える
+      p._panLastAckAt = Date.now();
+      panPending(p);
+    } else if (data.ok){
+      p._panExtOk = true;
+      p._panLastAckAt = Date.now();
+      panOk(p);
+    } else {
+      /* 拡張機能はいるが接続できなかった（video未出現など）→ 直接注入を試す */
+      p._panExtOk = false;
+      tryDirectPan(p, p._panSentQuiet);
+    }
+    if (p._panQueued || (p.pan || 0) / 100 !== p._panSentValue){
+      p._panQueued = false;
+      applyPan(p, true);
+    }
+    return;
+  }
+});
+function clearPanTimer(p){
+  if (p){ clearTimeout(p._panAckTimer); p._panAckPending = false; cancelPanHint(p); }
+}
+
+/* ================= プレイヤー操作 ================= */
+function rec(id){
+  if (!players[id]) players[id] = {obj:null, ready:false, state:"", lastSeekAt:0, pendingSeek:null, pendingPlay:false};
+  return players[id];
+}
+function getPos(p){
+  var r = rec(p.id);
+  if (!r.ready || !r.obj) return null;
+  try {
+    var t = (p.type==="yt") ? r.obj.getCurrentTime() : r.obj.getCurrentTime();
+    return (typeof t==="number" && isFinite(t)) ? t : null;
+  } catch(e){ return null; }
+}
+function getDur(p){
+  var r = rec(p.id);
+  if (!r.ready || !r.obj) return null;
+  try {
+    var d = r.obj.getDuration();
+    return (typeof d==="number" && isFinite(d) && d>0) ? d : null;
+  } catch(e){ return null; }
+}
+function seekPane(p, sec){
+  var r = rec(p.id);
+  sec = Math.max(0, sec);
+  r.lastSeekAt = Date.now();
+  if (!r.ready || !r.obj){ r.pendingSeek = sec; return; }
+  try {
+    if (p.type==="yt") r.obj.seekTo(sec, true);
+    else r.obj.seek(sec);
+  } catch(e){}
+}
+function playPane(p){
+  var r = rec(p.id);
+  if (!r.ready || !r.obj){ r.pendingPlay = true; return; }
+  try { if (p.type==="yt") r.obj.playVideo(); else r.obj.play(); } catch(e){}
+}
+function pausePane(p){
+  var r = rec(p.id);
+  r.pendingPlay = false;
+  if (!r.ready || !r.obj) return;
+  r.state = "停止中";   // イベント到着前に表示側へ正しい再生状態を送るため
+  try { if (p.type==="yt") r.obj.pauseVideo(); else r.obj.pause(); } catch(e){}
+}
+function applyVolume(p){
+  var r = rec(p.id);
+  if (!r.ready || !r.obj) return;
+  try {
+    if (p.type==="yt"){
+      r.obj.setVolume(p.volume);
+      if (p.muted) r.obj.mute(); else r.obj.unMute();
+    } else {
+      r.obj.setVolume(p.volume/100);
+      r.obj.setMuted(!!p.muted);
+    }
+  } catch(e){}
+}
+function flushPending(p){
+  var r = rec(p.id);
+  applyVolume(p);
+  if ((p.pan || 0) !== 0 || p._panConnected) applyPan(p, true);
+  if (r.pendingSeek!=null){ var s=r.pendingSeek; r.pendingSeek=null; seekPane(p,s); }
+  if (r.pendingPlay){ r.pendingPlay=false; playPane(p); }
+}
+
+/* ================= 詳細折りたたみ ================= */
+function setDetailOpen(p, open){
+  p.detailOpen = !!open;
+  if (!p._dom || !p._dom.detail) return;
+  p._dom.root.classList.toggle("detail-open", p.detailOpen);
+  p._dom.detail.hidden = !open;
+  p._dom.detailBtn.textContent = open ? "詳細を閉じる" : "詳細";
+  p._dom.detailBtn.setAttribute("aria-expanded", open ? "true" : "false");
+}
+/* ================= 表示専用ポップアップ ================= */
+/* 表示専用ウィンドウは1つを名前固定で再利用し、対象切替は
+   BroadcastChannel（無ければlocalStorageのstorageイベント）で送る。
+   同期の管理はメイン側に一元化し、表示側は追随するだけ。 */
+function refreshMuteUi(p){
+  if (!p._dom || !p._dom.muteBtn) return;
+  p._dom.muteBtn.textContent = p.muted ? "消音中" : "消音";
+  p._dom.muteBtn.setAttribute("aria-pressed", p.muted ? "true" : "false");
+  p._dom.muteBtn.classList.toggle("on", !!p.muted);
+}
+/* 実際に音が消えているか。ポップアップ中の窓はメイン側が固定で消音され、
+   音は表示側で鳴るため、消音状態はポップアップ前の値（表示側へ送る値）で見る */
+function effectiveMuted(p){
+  return popupTargetId === p.id ? !!popupPrevMuted : !!p.muted;
+}
+function allMuted(){
+  return panes.length > 0 && panes.every(function(p){ return effectiveMuted(p); });
+}
+function refreshMuteAllUi(){
+  var btn = $("muteAllBtn");
+  if (!btn) return;
+  var on = allMuted();
+  btn.disabled = !panes.length;
+  btn.textContent = on ? "全消音中" : "全消音";
+  btn.classList.toggle("on", on);
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  btn.title = on ? "全窓の消音を解除する" : "全窓を消音する";
+  btn.setAttribute("aria-label", btn.title);
+}
+/* 全消音トグル: 全窓消音でなければ全窓消音し、全窓消音中なら全窓解除する。
+   ポップアップ中の窓は表示側の音も消えるよう、ポップアップ前の値を
+   書き換えて表示側へ送る（メイン側は消音固定のまま） */
+function toggleMuteAll(){
+  if (!panes.length) return;
+  var target = !allMuted();
+  panes.forEach(function(p){
+    if (popupTargetId === p.id){ popupPrevMuted = target; p.muted = true; }
+    else p.muted = target;
+    refreshMuteUi(p);
+    applyVolume(p);
+  });
+  refreshMuteAllUi();
+  save();
+  broadcastDisplay();
+}
+function refreshPopupUi(){
+  panes.forEach(function(p){
+    if (!p._dom) return;
+    var isTarget = popupTargetId === p.id;
+    p._dom.root.classList.toggle("is-popup", isTarget);
+    if (p._dom.popupTag) p._dom.popupTag.hidden = !isTarget;
+    if (p._dom.returnBtn) p._dom.returnBtn.hidden = !isTarget;
+    if (p._dom.popupBtn){
+      p._dom.popupBtn.textContent = isTarget ? "ポップ中" : "ポップ";
+      p._dom.popupBtn.classList.toggle("on", isTarget);
+    }
+    if (p._dom.muteBtn){
+      p._dom.muteBtn.disabled = isTarget;
+      p._dom.muteBtn.title = isTarget ? "ポップアップ中はメイン側ミュート固定（音はポップアップ側で鳴ります）" : "ミュート切り替え";
+    }
+    refreshMuteUi(p);
+  });
+  refreshMuteAllUi();
+  updateCrossLayout();   // ポップアップ中窓の縮小を十字の高さ計算へ反映
+}
+function broadcastDisplay(forceEmpty){
+  if (isDisplayMode || !popupTargetId) return;
+  var p = forceEmpty ? null : paneById(popupTargetId);
+  var payload = {
+    type: "display-state",
+    sentAt: Date.now(),
+    target: p ? {type:p.type, kind:p.kind, vid:p.vid, label:p.label, isLive:isLivePane(p),
+                 start:p.start || "", offset:p.offset || 0,
+                 volume:p.volume, pan:p.pan || 0, muted:effectiveMuted(p)} : null,
+    mode: viewMode,
+    master: {active: !forceEmpty && viewMode === "sync" && sync.active,
+             epoch: (!forceEmpty && viewMode === "sync" && sync.active) ? currentMasterEpoch() : null,
+             playing: !forceEmpty && viewMode === "sync" && sync.active},
+    posSec: p ? getPos(p) : null,
+    seekSeq: rtSeekSeq,
+    playing: p ? ((viewMode === "sync" && sync.active) ? true : rec(p.id).state === "再生中") : false
+  };
+  if (bc){ try { bc.postMessage(payload); } catch(e){} }
+  else { try { localStorage.setItem(DISPLAY_STORAGE_KEY, JSON.stringify(payload)); } catch(e){} }
+}
+function openPopupForPane(p){
+  var w = null;
+  if (popupRef && !popupRef.closed){
+    w = popupRef;
+    try { w.focus(); } catch(e){}
+  } else {
+    try {
+      w = window.open(location.pathname + "?display=1", "syncViewerDisplay", "width=1280,height=720");
+    } catch(e){ w = null; }
+    if (!w){
+      setStatus("ポップアップを開けませんでした。ブラウザのポップアップブロックで止められている可能性があります。このサイトのポップアップを許可してから、もう一度押してください。", "err");
+      return;
+    }
+    popupRef = w;
+  }
+  if (popupTargetId && popupTargetId !== p.id){
+    var prev = paneById(popupTargetId);
+    if (prev){ prev.muted = popupPrevMuted; applyVolume(prev); }
+  }
+  if (popupTargetId !== p.id){
+    popupTargetId = p.id;
+    popupPrevMuted = !!p.muted;
+    p.muted = true;               // 音は表示側で鳴らすのでメイン側はミュート
+    applyVolume(p);
+  }
+  refreshPopupUi();
+  broadcastDisplay();
+  setTimeout(broadcastDisplay, 350);   // 表示側の読み込み完了に合わせる
+  setTimeout(broadcastDisplay, 900);
+  setStatus("「" + p.label + "」をポップアップ表示中です。メイン側はミュートし、音はポップアップ側で鳴ります。サブ画面で全画面にしたい場合は、ポップアップ側でFキーを押してください。", "ok");
+}
+function closePopup(fromReturn){
+  if (popupRef && !popupRef.closed && fromReturn){
+    try { popupRef.close(); } catch(e){}
+  }
+  var p = paneById(popupTargetId);
+  if (p){ p.muted = popupPrevMuted; applyVolume(p); }
+  popupRef = null;
+  popupTargetId = null;
+  refreshPopupUi();
+  if (fromReturn && p)
+    setStatus("ポップアップを閉じ、「" + p.label + "」のミュートを元に戻しました。", "ok");
+}
+function handlePopupClosedCheck(){
+  if (popupRef && popupRef.closed){
+    var p = paneById(popupTargetId);
+    if (p){ p.muted = popupPrevMuted; applyVolume(p); }
+    popupRef = null;
+    popupTargetId = null;
+    refreshPopupUi();
+    setStatus("ポップアップが閉じられたため、メイン側のミュートを元に戻しました。", "ok");
+  }
+}
+
+/* ---- 表示専用モード側 ---- */
+function clearDisplayPlayer(){
+  if (displayPane){
+    clearPanTimer(displayPane);
+    var r = rec(displayPane.id);
+    try { if (r.obj && r.obj.destroy) r.obj.destroy(); } catch(e){}
+    delete players[displayPane.id];
+    displayPane = null;
+    displayTargetKey = null;
+    displayRtSeekedKey = null;
+    displayLastSeekSeq = null;
+  }
+  var wrap = $("displayPlayerWrap");
+  wrap.innerHTML = "";
+  var ph = el("div", null, "メイン画面で窓の「ポップ」を押してください。音が出ない場合は、この画面を一度クリックしてください。全画面はダブルクリック、サブ画面で全画面はFキーです。");
+  ph.id = "displayPlaceholder";
+  wrap.appendChild(ph);
+}
+function ensureDisplayPlayer(target){
+  var key = target.type + ":" + target.kind + ":" + target.vid;
+  if (displayPane && displayTargetKey === key){
+    displayPane.label = target.label;
+    displayPane.isLiveNow = !!target.isLive;
+    displayPane.start = target.start || "";
+    displayPane.offset = target.offset || 0;
+    var volChanged = displayPane.volume !== target.volume;
+    var muteChanged = displayPane.muted !== !!target.muted;
+    if (volChanged) displayPane.volume = target.volume;
+    if (muteChanged) displayPane.muted = !!target.muted;
+    if (volChanged || muteChanged) applyVolume(displayPane);
+    displayPane.pan = target.pan || 0;
+    if (displayPane.pan !== 0 || displayPane._panConnected) applyPan(displayPane, true);
+    return;
+  }
+  if (displayPane){
+    clearPanTimer(displayPane);
+    var old = rec(displayPane.id);
+    try { if (old.obj && old.obj.destroy) old.obj.destroy(); } catch(e){}
+    delete players[displayPane.id];
+  }
+  var wrap = $("displayPlayerWrap");
+  wrap.innerHTML = "";
+  var mount = el("div"); mount.id = "player-display";
+  var errorNote = el("div","pane-error",""); errorNote.hidden = true;
+  errorNote.setAttribute("role","alert");
+  wrap.append(mount, errorNote);
+  displayTargetKey = key;
+  displayRtSeekedKey = null;
+  displayLastSeekSeq = null;
+  displayPane = {
+    id: "display", type: target.type, kind: target.kind, vid: target.vid,
+    label: target.label, isLiveNow: !!target.isLive,
+    start: target.start || "", offset: target.offset || 0,
+    volume: (typeof target.volume === "number" ? target.volume : 20),
+    pan: target.pan || 0, muted: !!target.muted,
+    _dom: {root: $("displayRoot"), errorNote: errorNote}
+  };
+  createPlayer(displayPane);
+}
+function handleDisplayState(state){
+  displayLastState = state;
+  if (!state || !state.target){ clearDisplayPlayer(); return; }
+  ensureDisplayPlayer(state.target);
+  displayTick();
+}
+function displayTick(){
+  if (!displayPane || !displayLastState || !displayLastState.target) return;
+  var p = displayPane, state = displayLastState;
+  if ((p.pan || 0) !== 0 || p._panConnected) applyPan(p, true);
+  var elapsed = Math.max(0, (Date.now() - (state.sentAt || Date.now())) / 1000);
+  var exp = null, playing = !!state.playing;
+  if (isLivePane(p)){
+    /* ライブは過去へシークせずライブ端で追随する */
+    var lr = rec(p.id);
+    if (playing && lr.ready && lr.state === "停止中" && Date.now() - lr.lastSeekAt > 3000) goLiveEdge(p);
+    else if (playing && lr.ready && lr.state !== "再生中" && lr.state !== "バッファ中" && lr.state !== "停止中") playPane(p);
+    else if (!playing && lr.state === "再生中") pausePane(p);
+    return;
+  }
+  if (state.master && state.master.active && state.master.epoch != null && startEpoch(p) != null){
+    exp = expectedPos(p, state.master.epoch + elapsed * 1000);
+    playing = true;
+  } else if (typeof state.posSec === "number" && isFinite(state.posSec)){
+    exp = state.posSec + (playing ? elapsed : 0);
+  }
+  if (state.mode === "realtime"){
+    /* リアルタイム: ズレ補正のシークはしない。表示開始時に一度だけ
+       メイン側の位置へ合わせ、以後は再生／停止と、明示的な±スキップ
+       （seekSeqの変化）だけに追随する */
+    var rr = rec(p.id);
+    if (typeof state.seekSeq === "number" && displayLastSeekSeq !== state.seekSeq){
+      var isFirstSeq = displayLastSeekSeq === null;
+      displayLastSeekSeq = state.seekSeq;
+      if (!isFirstSeq && typeof state.posSec === "number" && isFinite(state.posSec))
+        seekPane(p, state.posSec + (playing ? elapsed : 0));
+    }
+    if (playing){
+      if (displayRtSeekedKey !== displayTargetKey && rr.ready &&
+          typeof state.posSec === "number" && isFinite(state.posSec)){
+        displayRtSeekedKey = displayTargetKey;
+        seekPane(p, state.posSec);
+      }
+      if (rr.ready && rr.state !== "再生中" && rr.state !== "バッファ中") playPane(p);
+    } else if (rr.state === "再生中") pausePane(p);
+    return;
+  }
+  if (exp == null) return;
+  var r = rec(p.id);
+  var pos = getPos(p), dur = getDur(p);
+  if (exp < 0){
+    if (r.state === "再生中") pausePane(p);
+    return;
+  }
+  if (dur != null && exp > dur + 2){
+    if (r.state === "再生中") pausePane(p);
+    return;
+  }
+  if (pos == null){
+    if (playing && Date.now() - r.lastSeekAt > 3000){ seekPane(p, exp); playPane(p); }
+    return;
+  }
+  var drift = pos - exp;
+  if (Math.abs(drift) >= 2 && r.ready && r.state !== "バッファ中" && Date.now() - r.lastSeekAt > 3000){
+    seekPane(p, exp);
+    if (playing) playPane(p); else pausePane(p);
+  } else if (playing && r.ready && r.state !== "再生中" && r.state !== "バッファ中"){
+    playPane(p);
+  } else if (!playing && r.state === "再生中"){
+    pausePane(p);
+  }
+}
+/* 表示側に上部バー等のUIは一切出さない（映像のみ全面）。
+   全画面の手段だけ残す: ダブルクリック＝通常の全画面トグル、
+   Fキー＝サブ画面で全画面（既存ロジック）／全画面中なら解除。
+   ※iframe（映像）上でのダブルクリックや、フォーカスがiframe内にある間の
+     キー入力は親ページに届かない。その場合はプレーヤー側の全画面操作を使う。 */
+function requestDisplayFullscreen(screenObj){
+  var root = document.documentElement;
+  var pr = null;
+  try {
+    pr = screenObj ? root.requestFullscreen({screen: screenObj}) : root.requestFullscreen();
+  } catch(e){
+    try { pr = root.requestFullscreen(); } catch(e2){ pr = null; }
+  }
+  if (!pr && root.webkitRequestFullscreen){
+    try { root.webkitRequestFullscreen(); pr = Promise.resolve(); } catch(e){}
+  }
+  return (pr && pr.catch) ? pr : Promise.resolve();
+}
+function subScreenFullscreen(){
+  if (typeof window.getScreenDetails !== "function"){
+    requestDisplayFullscreen(null).catch(function(){
+      setStatus("全画面にできませんでした。もう一度Fキーを押すか、ダブルクリックしてください。", "err");
+    });
+    return;
+  }
+  window.getScreenDetails().then(function(details){
+    var screens = details.screens || [];
+    var current = details.currentScreen;
+    var target = null, i;
+    for (i = 0; i < screens.length; i++) if (!screens[i].isPrimary){ target = screens[i]; break; }
+    if (!target) for (i = 0; i < screens.length; i++) if (screens[i] !== current){ target = screens[i]; break; }
+    if (!target) target = current;
+    if (target){
+      try {
+        window.moveTo(target.availLeft != null ? target.availLeft : target.left,
+                      target.availTop != null ? target.availTop : target.top);
+        window.resizeTo(target.availWidth || target.width, target.availHeight || target.height);
+      } catch(e){}
+    }
+    return requestDisplayFullscreen(target).catch(function(){
+      return requestDisplayFullscreen(null);
+    });
+  }).catch(function(){
+    /* 画面情報の許可が得られなければ通常の全画面を試みる。
+       駄目ならポップアップを手でサブ画面へドラッグしてダブルクリックする */
+    requestDisplayFullscreen(null).catch(function(){
+      setStatus("全画面にできませんでした。ポップアップをサブ画面へドラッグしてダブルクリックしてください。", "err");
+    });
+  });
+}
+function toggleDisplayFullscreen(subScreen){
+  if (document.fullscreenElement){
+    if (document.exitFullscreen) document.exitFullscreen();
+    return;
+  }
+  if (subScreen) subScreenFullscreen();
+  else requestDisplayFullscreen(null).catch(function(){
+    setStatus("全画面にできませんでした。もう一度ダブルクリックしてください。", "err");
+  });
+}
+function initDisplayMode(){
+  document.body.classList.add("display-mode");
+  $("displayRoot").hidden = false;
+  $("displayRoot").addEventListener("dblclick", function(){ toggleDisplayFullscreen(false); });
+  document.addEventListener("keydown", function(e){
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "f" || e.key === "F"){
+      e.preventDefault();
+      toggleDisplayFullscreen(true);
+    }
+  });
+  /* メイン側へ読み込み完了を伝え、現在の状態を送ってもらう */
+  if (bc){ try { bc.postMessage({type:"display-ready"}); } catch(e){} }
+  else {
+    try {
+      localStorage.setItem(DISPLAY_READY_KEY, String(Date.now()));
+      var raw = localStorage.getItem(DISPLAY_STORAGE_KEY);
+      if (raw){
+        var state = JSON.parse(raw);
+        if (state && Date.now() - (state.sentAt || 0) < 5000) handleDisplayState(state);
+      }
+    } catch(e){}
+  }
+}
+if (bc){
+  bc.onmessage = function(ev){
+    var data = ev.data;
+    if (!data) return;
+    if (isDisplayMode && data.type === "display-state") handleDisplayState(data);
+    else if (!isDisplayMode && data.type === "display-ready") broadcastDisplay();
+  };
+}
+window.addEventListener("storage", function(e){
+  if (e.key === "archive-sync-viewer-theme"){
+    var mode = e.newValue === "dark" ? "dark" : "light";
+    if (mode === "dark") document.documentElement.dataset.theme = "dark";
+    else delete document.documentElement.dataset.theme;
+    return;
+  }
+  if (bc) return;   // BroadcastChannelが無い環境での代替のみ
+  try {
+    if (isDisplayMode && e.key === DISPLAY_STORAGE_KEY && e.newValue)
+      handleDisplayState(JSON.parse(e.newValue));
+    else if (!isDisplayMode && e.key === DISPLAY_READY_KEY)
+      broadcastDisplay();
+  } catch(err){}
+});
+
+/* ================= 窓DOM ================= */
+function el(tag, cls, text){
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text!=null) e.textContent = text;
+  return e;
+}
+
+function buildPaneDom(p){
+  var root = el("section","pane");
+  root.id = "pane-" + p.id;
+  root.setAttribute("aria-label", p.label);
+
+  /* 下バーは1段固定。配信タイトルは出さず、短いラベルのボタンだけ並べる
+     （タイトルはaria-labelや状態メッセージ用にp.labelとして保持する） */
+  var head = el("div","pane-head");
+  var mainTag = el("span","main-tag","メイン"); mainTag.hidden = true;
+  mainTag.title = "メイン窓";
+  var popupTag = el("span","popup-tag","ポップ中"); popupTag.hidden = true;
+  var mainBtn = el("button","small","メイン"); mainBtn.type="button";
+  mainBtn.title = "この窓をメインにする";
+  mainBtn.setAttribute("aria-label","この窓をメインにする");
+  mainBtn.addEventListener("click", function(){ setMain(p.id); });
+  var popupBtn = el("button","small","ポップ"); popupBtn.type="button";
+  popupBtn.title = "ポップアップ表示（表示専用ウィンドウでこの窓を表示する。サブ画面で全画面にできる。音はポップアップ側）";
+  popupBtn.setAttribute("aria-label","ポップアップ表示");
+  popupBtn.addEventListener("click", function(){ openPopupForPane(p); });
+  var returnBtn = el("button","small","戻す"); returnBtn.type="button"; returnBtn.hidden = true;
+  returnBtn.title = "ポップアップを閉じてメイン側のミュートを戻す";
+  returnBtn.addEventListener("click", function(){ closePopup(true); });
+  var detailBtn = el("button","small","詳細"); detailBtn.type="button";
+  detailBtn.setAttribute("aria-expanded","true");
+  detailBtn.addEventListener("click", function(){ setDetailOpen(p, !p.detailOpen); });
+  head.append(mainTag, popupTag, mainBtn, popupBtn, returnBtn, detailBtn);
+
+  var wrap = el("div","player-wrap");
+  var mount = el("div"); mount.id = "player-" + p.id;
+  /* 削除は映像右上の×のみ（窓ホバー時だけ薄く表示）。ポップアップ表示側には作らない */
+  var closeBtn = el("button","pane-close","×"); closeBtn.type = "button";
+  closeBtn.title = "この窓を削除";
+  closeBtn.setAttribute("aria-label", p.label + " の窓を削除");
+  closeBtn.addEventListener("click", function(){ removePane(p.id); });
+  /* 並び替え用ドラッグハンドル（映像上部の半透明バー。ホバーで表示。
+     表示専用ポップアップ側には窓DOM自体を作らないので出ない） */
+  var dragHandle = el("button","pane-drag-handle"); dragHandle.type = "button";
+  dragHandle.title = "掴んでドラッグすると窓の順番を変えられます（矢印キーでも移動できます）";
+  dragHandle.setAttribute("aria-label", p.label + " の窓をドラッグして順番を変える");
+  attachDragHandle(p, dragHandle);
+  /* 窓の実時刻チップ（日付＋時:分:秒。左端に置きマウスオーバー時だけ
+     表示。値はupdateTimeDisplaysが入れる） */
+  var timeEl = el("div","pane-time sync-only mono",""); timeEl.hidden = true;
+  timeEl.title = "この窓の実時刻（日付＋時:分:秒）";
+  timeEl.setAttribute("aria-hidden","true");   // 1秒ごとに変わるため読み上げ対象にしない
+  /* 再生エラーの理由表示（通常は隠れている。onErrorで出す） */
+  var errorNote = el("div","pane-error",""); errorNote.hidden = true;
+  errorNote.setAttribute("role","alert");
+  wrap.append(mount, timeEl, dragHandle, closeBtn, errorNote);
+
+  var controls = el("div","pane-controls pane-quick");
+  var startField = el("label","field");
+  startField.appendChild(el("span",null,"配信開始日時（0秒時点の実時刻）"));
+  var startInput = document.createElement("input");
+  startInput.type = "datetime-local"; startInput.step = "1"; startInput.value = p.start || "";
+  startInput.setAttribute("aria-label","配信開始日時");
+  startInput.addEventListener("change", function(){
+    p.start = startInput.value;
+    p.startManual = true;   // 手動修正した値は自動取得で上書きしない
+    save(); tick(); broadcastDisplay();
+  });
+  startField.appendChild(startInput);
+
+  var offField = el("label","field");
+  offField.appendChild(el("span",null,"補正(秒)"));
+  var offInput = document.createElement("input");
+  offInput.type = "number"; offInput.step = "0.1"; offInput.value = p.offset || 0;
+  offInput.setAttribute("aria-label","補正（秒）");
+  offInput.addEventListener("change", function(){
+    var v = parseFloat(offInput.value); p.offset = isFinite(v) ? v : 0; offInput.value = p.offset; save(); tick(); broadcastDisplay();
+  });
+  offField.appendChild(offInput);
+
+  var volField = el("div","field vol-field");
+  volField.appendChild(el("span",null,"音量"));
+  var volRow = el("div","vol");
+  var volInput = document.createElement("input");
+  volInput.type = "range"; volInput.min = "0"; volInput.max = "100"; volInput.value = p.volume;
+  volInput.setAttribute("aria-label","音量");
+  volInput.addEventListener("input", function(){
+    p.volume = parseInt(volInput.value,10);
+    /* 音量を上げたら消音を解く。ポップアップ中は表示側の消音を解く
+       （メイン側はミュート固定のまま。音量は表示側へ送られる） */
+    if (p.volume>0 && effectiveMuted(p)){
+      if (popupTargetId === p.id) popupPrevMuted = false;
+      else p.muted = false;
+      refreshMuteUi(p); refreshMuteAllUi();
+    }
+    applyVolume(p); save(); broadcastDisplay();
+  });
+  var muteBtn = el("button","small mute-btn" + (p.muted?" on":""), p.muted ? "消音中" : "消音");
+  muteBtn.type = "button";
+  muteBtn.title = "ミュート切り替え";
+  muteBtn.setAttribute("aria-label","ミュート切り替え");
+  muteBtn.setAttribute("aria-pressed", p.muted ? "true" : "false");
+  muteBtn.addEventListener("click", function(){
+    if (popupTargetId === p.id) return;   // ポップアップ中は固定（ボタンも無効化済み）
+    p.muted = !p.muted;
+    refreshMuteUi(p); refreshMuteAllUi();
+    applyVolume(p); save();
+  });
+  volRow.append(volInput, muteBtn);
+  volField.appendChild(volRow);
+
+  var panField = el("div","field pan-field");
+  var panLabel = el("span",null,"pan（左右）: " + fmtPan(p.pan || 0));
+  panField.appendChild(panLabel);
+  var panRow = el("div","pan-row");
+  var panInput = document.createElement("input");
+  panInput.type = "range"; panInput.min = "-100"; panInput.max = "100"; panInput.step = "1";
+  panInput.value = p.pan || 0;
+  panInput.setAttribute("aria-label","pan（-100で左、100で右）");
+  function setPan(v){
+    v = Math.max(-100, Math.min(100, Math.round(v) || 0));
+    p.pan = v;
+    panInput.value = v;
+    panLabel.textContent = "pan（左右）: " + fmtPan(v);
+    panInput.title = "pan: " + fmtPan(v);
+    save();
+    applyPan(p, false);
+    broadcastDisplay();
+  }
+  panInput.addEventListener("input", function(){ setPan(parseInt(panInput.value, 10)); });
+  [["L",-70],["C",0],["R",70]].forEach(function(pair){
+    var b = el("button","small",pair[0]); b.type = "button";
+    b.title = "panを" + fmtPan(pair[1]) + "にする";
+    b.setAttribute("aria-label","panを" + fmtPan(pair[1]) + "にする");
+    b.addEventListener("click", function(){ setPan(pair[1]); });
+    panRow.appendChild(b);
+  });
+  panRow.insertBefore(panInput, panRow.firstChild);
+  panField.appendChild(panRow);
+
+  /* 音量・panは常時表示。開始日時・補正は「詳細」側へ */
+  controls.append(volField, panField);
+  var detailFields = el("div","pane-controls sync-only");
+  detailFields.append(startField, offField);
+
+  var actions = el("div","pane-actions");
+  var alignBtn = el("button","small sync-only","メインに合わせる（補正を自動計算）"); alignBtn.type="button";
+  alignBtn.title = "メイン窓と同じ場面で止めた状態で押すと、この窓の補正値が自動計算されます";
+  alignBtn.addEventListener("click", function(){ alignToMain(p, offInput); });
+  var baseBtn = el("button","small sync-only","この窓を基準に同期再生"); baseBtn.type="button";
+  baseBtn.addEventListener("click", function(){ syncFromPane(p); });
+  var liveOneBtn = el("button","small","ライブ端へ"); liveOneBtn.type="button";
+  liveOneBtn.addEventListener("click", function(){ goLiveEdge(p); });
+  var refetchBtn = el("button","small sync-only","開始日時を再取得"); refetchBtn.type="button";
+  refetchBtn.title = "localhost版でのみ有効。ローカルサーバーから配信開始日時を取り直します";
+  refetchBtn.addEventListener("click", function(){ fetchStart(p, true); });
+  actions.append(alignBtn, baseBtn, liveOneBtn, refetchBtn);
+
+  var detail = el("div","pane-detail");
+  detail.append(detailFields, actions);
+  var bar = el("div","pane-bar");
+  bar.append(head, controls);
+  /* ポップアップ中は下部バーの代わりにこれだけ出す */
+  var popupMin = el("div","popup-min");
+  var popupMinTag = el("span","popup-tag","ポップ中");
+  var popupReturnBtn = el("button","small","戻す"); popupReturnBtn.type = "button";
+  popupReturnBtn.title = "ポップアップを閉じてメイン側のミュートを戻す";
+  popupReturnBtn.addEventListener("click", function(){ closePopup(true); });
+  popupMin.append(popupMinTag, popupReturnBtn);
+  root.append(wrap, bar, popupMin, detail);
+  p._dom = {root:root, closeBtn:closeBtn, dragHandle:dragHandle, timeEl:timeEl, mainTag:mainTag, mainBtn:mainBtn,
+            popupTag:popupTag, popupBtn:popupBtn, returnBtn:returnBtn, popupMin:popupMin,
+            detail:detail, detailBtn:detailBtn, muteBtn:muteBtn, volInput:volInput,
+            startInput:startInput, offInput:offInput,
+            panInput:panInput, panLabel:panLabel, errorNote:errorNote};
+  setDetailOpen(p, false);  // 既定は映像＋1行バー。詳細は「詳細」で開く
+  return root;
+}
+
+function refreshMainUi(){
+  panes.forEach(function(p){
+    var isMain = mainPane() && p.id === mainPane().id;
+    if (!p._dom) return;
+    p._dom.root.classList.toggle("is-main", !!isMain);
+    p._dom.mainTag.hidden = !isMain;
+    p._dom.mainBtn.hidden = !!isMain;
+  });
+}
+function setMain(id){
+  mainId = id;
+  /* メイン＋サブでは先頭が大きく表示されるため、メイン窓を先頭へ移す */
+  var idx = panes.findIndex(function(x){ return x.id === id; });
+  if (idx > 0) panes.unshift(panes.splice(idx, 1)[0]);
+  applyPaneOrder();
+  refreshMainUi(); save();
+  var p = paneById(id);
+  if (p) setStatus("「" + p.label + "」をメイン窓にしました。", "ok");
+}
+function updateEmpty(){
+  $("empty").style.display = panes.length ? "none" : "";
+  $("clearBtn").disabled = !panes.length;
+  refreshMuteAllUi();
+}
+
+/* ================= プレイヤー生成 ================= */
+var ytApiReady = false, ytQueue = [];
+window.onYouTubeIframeAPIReady = function(){
+  ytApiReady = true;
+  ytQueue.splice(0).forEach(function(fn){ fn(); });
+};
+if (window.YT && window.YT.Player) ytApiReady = true;
+
+/* 再生エラーの理由を窓内の小さな通知で出す（映像を塞がない）。
+   再生できるようになったら消す */
+function showPaneError(p, msg){
+  var note = p._dom && p._dom.errorNote;
+  if (!note){ setStatus("「" + p.label + "」: " + msg, "err"); return; }
+  note.textContent = msg;
+  note.hidden = false;
+}
+function clearPaneError(p){
+  var note = p._dom && p._dom.errorNote;
+  if (note){ note.textContent = ""; note.hidden = true; }
+}
+
+function createPlayer(p){
+  clearPaneError(p);
+  if (p.type === "yt"){
+    /* iframeを自前で作り、srcを設定する前に referrerpolicy を付ける。
+       YT.Playerに自動生成させると属性付与が読み込み後になり、
+       Refererが届かずエラー153（動画プレーヤーの設定エラー）になる場合がある。
+       sandbox / no-referrer は付けない（付けると埋め込み元を識別できない）。 */
+    var mount = document.getElementById("player-" + p.id);
+    var iframe = document.createElement("iframe");
+    iframe.id = "player-" + p.id;
+    iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    iframe.setAttribute("allow",
+      "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen");
+    iframe.setAttribute("allowfullscreen", "");
+    iframe.title = p.label;
+    var src = "https://www.youtube.com/embed/" + encodeURIComponent(p.vid) +
+      "?enablejsapi=1&playsinline=1&rel=0&modestbranding=1";
+    /* originは有効なhttp(s)オリジンのときだけ付ける。"null"等を渡すと設定エラーになる */
+    if (/^https?:\/\//.test(location.origin || ""))
+      src += "&origin=" + encodeURIComponent(location.origin) +
+             "&widget_referrer=" + encodeURIComponent(location.origin + "/");
+    iframe.src = src;
+    if (mount && mount.parentNode) mount.parentNode.replaceChild(iframe, mount);
+
+    var make = function(){
+      var r = rec(p.id);
+      r.obj = new YT.Player(iframe, {
+        events: {
+          onReady: function(){
+            r.ready = true; r.state = "停止中";
+            try {
+              var data = r.obj.getVideoData();
+              if (data && typeof data.isLive === "boolean"){
+                p.isLiveNow = data.isLive;
+                if (!data.isLive && p.kind === "live") p.kind = "video";
+                refreshBadge(p); save();
+              }
+              if (data && data.title){ p.label = data.title; if (p._dom) p._dom.root.setAttribute("aria-label", data.title); save(); }
+            } catch(e){}
+            flushPending(p); tick();
+          },
+          onStateChange: function(ev){
+            var names = {"-1":"未開始","0":"終了","1":"再生中","2":"停止中","3":"バッファ中","5":"待機中"};
+            r.state = names[String(ev.data)] || "";
+            if (ev.data === 1) clearPaneError(p);   // 再生できたらエラー通知を消す
+            tick();
+          },
+          onError: function(ev){
+            r.state = "再生エラー(" + ev.data + ")";
+            /* 理由を窓内に小さく出す。101/150は所有者が埋め込みを無効化した
+               動画で、環境やログインの問題ではない（新しいWindowsユーザー等
+               でも同じ）。153は埋め込み元を識別できていない設定エラー */
+            var msg =
+              (ev.data===101 || ev.data===150) ? "この動画は所有者が埋め込み再生を無効にしているため表示できません" :
+              (ev.data===100) ? "動画が見つかりません（削除・非公開の可能性）" :
+              (ev.data===153) ? "プレイヤー設定エラーです。start.batから開いているか確認してください" :
+              (ev.data===2) ? "再生エラーです（コード: 2、URLを確認してください）" :
+              (ev.data===5) ? "再生エラーです（コード: 5、再読み込みを試してください）" :
+              "再生エラーです（コード: " + ev.data + "）";
+            showPaneError(p, msg);
+            tick();
+          }
+        }
+      });
+    };
+    if (ytApiReady) make(); else ytQueue.push(make);
+  } else {
+    var tries = 0;
+    var makeTw = function(){
+      if (!window.Twitch || !window.Twitch.Player){
+        if (++tries > 50){ setStatus("Twitch埋め込みJSを読み込めませんでした。通信やブロッカーを確認してください。", "err"); return; }
+        setTimeout(makeTw, 200); return;
+      }
+      var r = rec(p.id);
+      /* Twitchは parent に実際のホスト名が一致しないと再生を拒否する */
+      var host = location.hostname;
+      if (!host) setStatus("ホスト名を取得できない環境のため、Twitch埋め込みの parent=localhost で読み込みます。表示されない場合はこの環境では再生できません。", "err");
+      var opts = {
+        width: "100%", height: "100%",
+        parent: [host || "localhost"],
+        autoplay: false, muted: !!p.muted
+      };
+      if (p.kind === "vod") opts.video = p.vid; else opts.channel = p.vid;
+      try {
+        r.obj = new Twitch.Player("player-" + p.id, opts);
+      } catch(e){
+        setStatus("Twitchプレイヤーの生成に失敗しました: " + e.message, "err");
+        return;
+      }
+      var on = function(name, fn){
+        try { if (Twitch.Player[name]) r.obj.addEventListener(Twitch.Player[name], fn); } catch(e){}
+      };
+      on("READY", function(){ r.ready = true; r.state = "停止中"; flushPending(p); tick(); });
+      on("PLAY", function(){ r.state = "再生中"; tick(); });
+      on("PAUSE", function(){ r.state = "停止中"; tick(); });
+      on("ENDED", function(){ r.state = "終了"; tick(); });
+      on("OFFLINE", function(){ r.state = "オフライン"; p.isLiveNow = false; tick(); });
+      on("ONLINE", function(){ r.state = "オンライン"; p.isLiveNow = true; tick(); });
+    };
+    makeTw();
+  }
+}
+
+/* ================= 窓の追加・削除 ================= */
+function addPane(parsed, saved){
+  var p = {
+    id: uid(), type: parsed.type, kind: parsed.kind, vid: parsed.vid,
+    label: (saved && saved.label) || parsed.label,
+    start: (saved && saved.start) || "",
+    startManual: !!(saved && saved.startManual),
+    isLiveNow: !!(saved && saved.isLive),
+    pan: (saved && typeof saved.pan==="number" && isFinite(saved.pan))
+           ? Math.max(-100, Math.min(100, Math.round(saved.pan))) : 0,
+    offset: (saved && typeof saved.offset==="number") ? saved.offset : 0,
+    volume: (saved && typeof saved.volume==="number") ? saved.volume : 20,
+    muted: !!(saved && saved.muted),
+    channel: sanitizeChannel(saved && saved.channel)
+  };
+  panes.push(p);
+  if (!mainId) mainId = p.id;
+  panesEl.appendChild(buildPaneDom(p));
+  applyPaneOrder();
+  refreshMainUi(); updateEmpty(); updateCrossLayout();
+  createPlayer(p);
+  save();
+  /* localhost版のみ自動取得。開始日時が未入力なら取得し、入力済みでも
+     ライブ判定とライブ窓の開始時刻の取り直しのため静かに再取得する
+     （手動修正値・アーカイブの入力済み値は上書きしない。fetchStart側で判定） */
+  if (isLocalHost) fetchStart(p, false, !!p.start || p.startManual);
+  return p;
+}
+function removePane(id){
+  var p = paneById(id);
+  if (!p) return;
+  if (popupTargetId === id) closePopup(true);
+  clearPanTimer(p);
+  var r = rec(id);
+  try { if (r.obj && r.obj.destroy) r.obj.destroy(); } catch(e){}
+  delete players[id];
+  panes = panes.filter(function(x){ return x.id !== id; });
+  if (p._dom) p._dom.root.remove();
+  if (mainId === id) mainId = panes.length ? panes[0].id : null;
+  if (!panes.length) stopSync(false);
+  applyPaneOrder();
+  refreshMainUi(); updateEmpty(); updateCrossLayout(); save();
+  setStatus("「" + p.label + "」を削除しました。");
+}
+
+/* 追加済みの配信窓をすべて消す。保存状態も空になり（removePane内のsave）、
+   ポップアップ表示中なら先に空状態を送ってから閉じる */
+function clearAllPanes(){
+  if (!panes.length) return;
+  if (popupTargetId) broadcastDisplay(true);
+  panes.slice().forEach(function(p){ removePane(p.id); });
+  updateEmpty(); save();
+}
+$("clearBtn").addEventListener("click", clearAllPanes);
+$("muteAllBtn").addEventListener("click", toggleMuteAll);
+$("addBtn").addEventListener("click", addFromInput);
+$("urlInput").addEventListener("keydown", function(e){ if (e.key==="Enter") addFromInput(); });
+function addFromInput(){
+  var input = $("urlInput");
+  var parsed = parseUrl(input.value);
+  if (!parsed){
+    setStatus("URLを認識できませんでした。YouTube（watch / youtu.be / live / shorts）か Twitch（twitch.tv/チャンネル、twitch.tv/videos/ID）のURLを貼ってください。", "err");
+    return;
+  }
+  var p = addPane(parsed);
+  input.value = "";
+  setStatus("「" + p.label + "」を追加しました。" +
+    (panes.length>1 ? "アーカイブ同期する場合は各窓に配信開始日時を入れて「同期再生」を押してください。" : ""), "ok");
+}
+
+/* ================= レイアウト ================= */
+/* 切替はCSSのorder/サイズ変更のみで、iframeは再読み込みさせない */
+/* メイン＋サブ／横並びの窓幅を列数から決めてCSS変数へ入れる。
+   flex-growで余りを分け合うと、最後の行に1〜2個しか無い窓が横幅
+   いっぱいに引き伸ばされて逆に見にくくなるため、どの行の窓も
+   同じ幅に固定し、余った横幅は右に残して左詰めにする。
+   基準幅（メイン600px／サブ384px／横並び432px）と、1行に収まるときの
+   余りの分け方（メイン:サブ = 2.2:1）は従来のflex指定と同じにして、
+   窓が少ないときと1行目の見た目は変えない。窓が増えて折り返しても
+   1行目の幅のまま下の行へ同じ幅で並ぶ */
+function updateFlowPaneWidths(){
+  var n = panes.length;
+  if (!n || isDisplayMode) return;
+  var gap = 12;                       // #panesのgap（--space-3）
+  var inner = panesEl.clientWidth - 24;   // 左右padding（--space-3×2）を引いた内幅
+  if (inner <= 0) return;
+  if (layout === "grid"){
+    /* 横並び: 432px基準で何列入るかを決め、その列数で内幅を等分する。
+       窓数が列数より少なければ窓数で等分して従来どおり横幅いっぱいに広げる */
+    var colsFit = Math.max(1, Math.floor((inner + gap) / (432 + gap)));
+    var cols = Math.min(colsFit, n);
+    var w = Math.floor((inner - (cols - 1) * gap) / cols);
+    panesEl.style.setProperty("--grid-pane-w", w + "px");
+    return;
+  }
+  if (layout !== "main") return;
+  /* メイン＋サブ: メインの横にサブが何個入るか（基準幅600＋384×k）で
+     1行目の構成を決め、余りを従来のgrow比（2.2:k）で分けた幅を
+     メイン／サブの一定幅にする。下の行のサブも同じ幅で折り返す */
+  var kFit = Math.floor((inner - 600) / (384 + gap));
+  var mainW, subW;
+  if (kFit >= 1){
+    var kFirst = Math.min(kFit, n - 1);   // 1行目に実際に並ぶサブの数
+    var leftover = inner - kFirst * gap - 600 - kFirst * 384;
+    subW = Math.floor(384 + leftover / (2.2 + kFirst));
+    mainW = inner - kFirst * (subW + gap);   // 端数はメインが吸収して1行目をちょうど埋める
+  } else {
+    /* メインが1行目を占有する狭さでは、メインは全幅のまま。
+       サブは384px基準の列数で内幅を等分した一定幅にする */
+    mainW = inner;
+    var subColsFit = Math.max(1, Math.floor((inner + gap) / (384 + gap)));
+    var subCols = Math.min(subColsFit, Math.max(1, n - 1));
+    subW = Math.floor((inner - (subCols - 1) * gap) / subCols);
+  }
+  panesEl.style.setProperty("--main-pane-w", mainW + "px");
+  panesEl.style.setProperty("--sub-pane-w", subW + "px");
+}
+function updateCrossLayout(){
+  if (layout !== "cross"){
+    panesEl.style.height = "";
+    panesEl.style.gridAutoRows = "";
+    updateFlowPaneWidths();
+    return;
+  }
+  var n = panes.length;
+  if (!n){ panesEl.style.height = ""; panesEl.style.gridAutoRows = ""; return; }
+  var narrow = window.innerWidth < 600;
+  var cols = narrow ? 1 : Math.max(1, Math.ceil(Math.sqrt(n)));
+  var rows = Math.ceil(n / cols);
+  panesEl.style.setProperty("--cross-cols", String(cols));
+  if (narrow){
+    panesEl.style.height = "";
+    panesEl.style.gridAutoRows = "auto";
+    return;
+  }
+  /* 画面高さに収める: 上部バーが開いている間はその高さ分を引いて格子を縮め、
+     映像に被らないようにする。閉じている間（細い線のオーバーレイのみ）は全面。
+     セルが潰れすぎる場合は最低高さを確保してスクロールさせる */
+  var toolbarWrapEl = $("toolbarWrap");
+  var toolbarH = document.documentElement.classList.contains("toolbar-closed")
+    ? 0 : (toolbarWrapEl ? toolbarWrapEl.offsetHeight : 0);
+  var avail = Math.max(0, window.innerHeight - toolbarH);
+  var gap = 12, padY = 24;
+  var barH = document.documentElement.classList.contains("bars-hidden") ? 0 : 34;
+  var minH = rows * (184 + barH) + (rows - 1) * gap + padY;
+  var h = Math.max(avail, minH);
+  panesEl.style.gridAutoRows = "minmax(0,1fr)";
+  if (Math.abs((parseFloat(panesEl.style.height) || 0) - h) > 1)
+    panesEl.style.height = h + "px";
+}
+var LAYOUT_LABELS = {main:"メイン＋サブ", grid:"横並び", cross:"十字"};
+function setLayout(mode){
+  if (["main","grid","cross"].indexOf(mode) < 0) mode = "main";
+  layout = mode;
+  panesEl.className = mode === "grid" ? "mode-grid" : mode === "cross" ? "mode-cross" : "mode-main";
+  var label = $("layoutBtnLabel");
+  if (label) label.textContent = LAYOUT_LABELS[mode];
+  var layoutBtn = $("layoutBtn");
+  if (layoutBtn) layoutBtn.setAttribute("aria-label", "レイアウト切替（現在：" + LAYOUT_LABELS[mode] + "）");
+  Array.prototype.forEach.call(document.querySelectorAll("#layoutMenu button[data-layout]"), function(b){
+    var on = b.getAttribute("data-layout") === mode;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", on ? "true" : "false");
+  });
+  updateCrossLayout();
+  save();
+}
+/* レイアウトメニュー: ボタン1つから選択肢が生えてくる。
+   開閉はクリック／矢印キー、選択はクリック／Enter・Space、
+   Esc・外側クリック・スクロール・リサイズで閉じる */
+(function(){
+  var btn = $("layoutBtn"), menu = $("layoutMenu");
+  if (!btn || !menu) return;
+  /* 上部バーのoverflowで切られないよう、メニューはbody直下へ移す
+     （表示位置は開くたびにボタンの直下へ合わせる） */
+  document.body.appendChild(menu);
+  var items = Array.prototype.slice.call(menu.querySelectorAll("button[data-layout]"));
+  function isOpen(){ return !menu.hidden; }
+  function closeMenu(returnFocus){
+    if (!isOpen()) return;
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    if (returnFocus) btn.focus();
+  }
+  function openMenu(focusSelected){
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    /* 上部バーのoverflowに切られないようfixedでボタンの直下に出す */
+    var r = btn.getBoundingClientRect();
+    menu.style.top = (r.bottom + 4) + "px";
+    var left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8);
+    menu.style.left = Math.max(8, left) + "px";
+    if (focusSelected){
+      var sel = menu.querySelector("button.on") || items[0];
+      if (sel) sel.focus();
+    }
+  }
+  btn.addEventListener("click", function(){
+    if (isOpen()) closeMenu(false); else openMenu(false);
+  });
+  btn.addEventListener("keydown", function(e){
+    if (e.key === "ArrowDown" || e.key === "ArrowUp"){
+      e.preventDefault();
+      if (!isOpen()) openMenu(true);
+    }
+  });
+  items.forEach(function(item, i){
+    item.addEventListener("click", function(){
+      setLayout(item.getAttribute("data-layout"));
+      closeMenu(true);
+    });
+    item.addEventListener("keydown", function(e){
+      if (e.key === "ArrowDown" || e.key === "ArrowUp"){
+        e.preventDefault();
+        var next = items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length];
+        next.focus();
+      } else if (e.key === "Home"){ e.preventDefault(); items[0].focus(); }
+      else if (e.key === "End"){ e.preventDefault(); items[items.length - 1].focus(); }
+      else if (e.key === "Escape"){ e.preventDefault(); closeMenu(true); }
+      else if (e.key === "Tab"){ closeMenu(false); }
+    });
+  });
+  document.addEventListener("click", function(e){
+    if (isOpen() && !menu.contains(e.target) && !btn.contains(e.target)) closeMenu(false);
+  });
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape" && isOpen()) closeMenu(true);
+  });
+  window.addEventListener("resize", function(){ closeMenu(false); });
+  window.addEventListener("scroll", function(){ closeMenu(false); }, true);
+})();
+window.addEventListener("resize", updateCrossLayout);
+/* スクロールバーの出入りなどで窓エリアの幅だけが変わった場合も
+   列幅を計算し直す（高さの変化では何もしない） */
+if ("ResizeObserver" in window){
+  var lastPanesElWidth = 0;
+  var panesRo = new ResizeObserver(function(){
+    var w = panesEl.clientWidth;
+    if (w && w !== lastPanesElWidth){
+      lastPanesElWidth = w;
+      updateCrossLayout();
+    }
+  });
+  panesRo.observe(panesEl);
+}
+/* ================= 窓の並び替え（ドラッグ） ================= */
+/* DOM自体は動かさずCSS order（--pane-order）だけを変えるので、
+   iframeは再読み込みされない。ドラッグ中は窓をposition:fixedで浮かせて
+   ポインタに追随させ、元の場所には同じ大きさのプレースホルダを置いて
+   ドロップ位置を示す。並び順（panes配列の順）は保存される。 */
+function applyPaneOrder(){
+  panes.forEach(function(p, i){
+    if (p._dom) p._dom.root.style.setProperty("--pane-order", String(i));
+    if (dragState && dragState.pane === p && dragState.placeholder)
+      dragState.placeholder.style.setProperty("--pane-order", String(i));
+  });
+}
+function sanitizeChannel(c){
+  if (!c || typeof c !== "object") return null;
+  var name = typeof c.name === "string" ? c.name.slice(0, 200) : "";
+  if (c.platform === "youtube" && typeof c.channelId === "string" && c.channelId.trim())
+    return {platform:"youtube", channelId:c.channelId.trim(), name:name};
+  if (c.platform === "twitch" && typeof c.login === "string" && /^[A-Za-z0-9_]{1,64}$/.test(c.login.trim()))
+    return {platform:"twitch", login:c.login.trim().toLowerCase(), name:name};
+  return null;
+}
+var dragState = null;
+function attachDragHandle(p, handle){
+  handle.addEventListener("pointerdown", function(e){
+    if (isDisplayMode || dragState) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    var rect = p._dom.root.getBoundingClientRect();
+    dragState = {
+      pane:p, handle:handle, pointerId:e.pointerId,
+      startX:e.clientX, startY:e.clientY, lastX:e.clientX, lastY:e.clientY,
+      grabDX:e.clientX - rect.left, grabDY:e.clientY - rect.top,
+      width:rect.width, height:rect.height,
+      origIndex:panes.indexOf(p), origMainId:mainId, moved:false, placeholder:null, raf:0
+    };
+    try { handle.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  handle.addEventListener("pointermove", function(e){
+    if (!dragState || dragState.pane !== p || e.pointerId !== dragState.pointerId) return;
+    dragState.lastX = e.clientX; dragState.lastY = e.clientY;
+    if (!dragState.moved){
+      if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) < 5) return;
+      startPaneDrag();
+    }
+    e.preventDefault();
+    updatePaneDrag();
+  });
+  function finish(e, cancelled){
+    if (!dragState || dragState.pane !== p || e.pointerId !== dragState.pointerId) return;
+    endPaneDrag(cancelled);
+  }
+  handle.addEventListener("pointerup", function(e){ finish(e, false); });
+  handle.addEventListener("pointercancel", function(e){ finish(e, true); });
+  /* キーボードでも並び替えできるようにする */
+  handle.addEventListener("keydown", function(e){
+    var delta = (e.key === "ArrowLeft" || e.key === "ArrowUp") ? -1 :
+                (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1 : 0;
+    if (!delta || panes.length < 2) return;
+    e.preventDefault();
+    var idx = panes.indexOf(p), next = idx + delta;
+    if (next < 0 || next >= panes.length) return;
+    panes.splice(idx, 1);
+    panes.splice(next, 0, p);
+    afterReorder();
+  });
+}
+function startPaneDrag(){
+  var d = dragState, root = d.pane._dom.root;
+  d.moved = true;
+  var ph = el("div","pane-placeholder");
+  ph.style.width = d.width + "px";
+  ph.style.height = d.height + "px";
+  ph.setAttribute("aria-hidden", "true");
+  d.placeholder = ph;
+  panesEl.appendChild(ph);
+  root.classList.add("dragging");
+  root.style.width = d.width + "px";
+  root.style.height = d.height + "px";
+  document.body.classList.add("dragging-pane");
+  applyPaneOrder();
+  /* 画面端で自動スクロールする */
+  var step = function(){
+    if (!dragState || dragState !== d || !d.moved) return;
+    var dy = d.lastY < 56 ? -14 : d.lastY > window.innerHeight - 56 ? 14 : 0;
+    if (dy){ window.scrollBy(0, dy); updatePaneDrag(); }
+    d.raf = requestAnimationFrame(step);
+  };
+  d.raf = requestAnimationFrame(step);
+}
+function updatePaneDrag(){
+  var d = dragState;
+  if (!d || !d.moved) return;
+  var root = d.pane._dom.root;
+  root.style.left = (d.lastX - d.grabDX) + "px";
+  root.style.top = (d.lastY - d.grabDY) + "px";
+  if (panes.length < 2) return;
+  /* ポインタ位置から挿入位置（読み順）を決める */
+  var others = panes.filter(function(x){ return x !== d.pane; });
+  var insertion = others.length;
+  for (var i = 0; i < others.length; i++){
+    var r = others[i]._dom.root.getBoundingClientRect();
+    if (d.lastY < r.top){ insertion = i; break; }
+    if (d.lastY <= r.bottom && d.lastX < r.left + r.width / 2){ insertion = i; break; }
+  }
+  var current = panes.indexOf(d.pane);
+  if (insertion !== current){
+    panes.splice(current, 1);
+    panes.splice(insertion, 0, d.pane);
+    applyPaneOrder();
+  }
+}
+function afterReorder(keepMain){
+  /* メイン＋サブでは先頭がメイン（大きく表示）になる */
+  if (!keepMain && layout === "main" && panes.length) mainId = panes[0].id;
+  applyPaneOrder();
+  refreshMainUi();
+  updateCrossLayout();
+  save();
+}
+function endPaneDrag(cancelled){
+  var d = dragState;
+  dragState = null;
+  if (!d) return;
+  if (d.raf) cancelAnimationFrame(d.raf);
+  if (!d.moved) return;
+  var root = d.pane._dom.root;
+  if (cancelled){
+    var current = panes.indexOf(d.pane);
+    panes.splice(current, 1);
+    panes.splice(Math.min(d.origIndex, panes.length), 0, d.pane);
+    mainId = d.origMainId;
+  }
+  if (d.placeholder) d.placeholder.remove();
+  root.classList.remove("dragging");
+  root.style.left = ""; root.style.top = "";
+  root.style.width = ""; root.style.height = "";
+  document.body.classList.remove("dragging-pane");
+  afterReorder(cancelled);
+}
+document.addEventListener("keydown", function(e){
+  if (e.key === "Escape" && dragState && dragState.moved){
+    e.stopImmediatePropagation();
+    endPaneDrag(true);
+  }
+});
+
+/* ================= 上部メニュー（中央の短い横線で開閉、判定だけ全幅）・テーマ ================= */
+/* 開閉は開・閉どちらも中央の短い横線のみ（開いている間はバーの下端境界、
+   閉じている間は画面上端）。判定だけ全幅×8pxで、端の方でも同じ高さなら押せる。
+   開いている間バーはレイアウト内で高さを占有して映像を押し下げ、
+   閉じると映像が全面に戻る。ホバーでの自動表示・自動非表示はしない。状態は保存する。 */
+var toolbarTabEl = $("toolbarTab");
+function setToolbarOpen(open, persist){
+  document.documentElement.classList.toggle("toolbar-closed", !open);
+  toolbarTabEl.setAttribute("aria-expanded", open ? "true" : "false");
+  toolbarTabEl.setAttribute("aria-label", open ? "上部メニューを隠す" : "上部メニューを表示");
+  toolbarTabEl.title = open ? "上部メニューを隠す" : "上部メニューを表示（URL入力・マスター実時刻など）";
+  if (persist !== false && !isDisplayMode){
+    try { localStorage.setItem("archive-sync-viewer-toolbar-open", open ? "1" : "0"); } catch(e){}
+  }
+  updateCrossLayout();   // バーの高さ分、十字レイアウトの映像エリアを縮める／戻す
+}
+/* バーが折り返して高さが変わった場合も十字の高さ計算に反映する */
+if ("ResizeObserver" in window){
+  var toolbarRo = new ResizeObserver(function(){ updateCrossLayout(); });
+  toolbarRo.observe($("toolbarWrap"));
+}
+toolbarTabEl.addEventListener("click", function(){
+  setToolbarOpen(document.documentElement.classList.contains("toolbar-closed"));
+});
+document.addEventListener("keydown", function(e){
+  if (!isDisplayMode && e.key === "Escape" && $("channelDialogOverlay").hidden &&
+      !document.documentElement.classList.contains("toolbar-closed"))
+    setToolbarOpen(false);
+});
+/* 初期状態: 保存値（描画前スクリプトで適用済み）にタブ表示を合わせる。
+   窓が無いときの強制オープンは復元後に行う */
+setToolbarOpen(!document.documentElement.classList.contains("toolbar-closed"), false);
+
+/* 窓下部バーの表示/非表示（右下の小さなON/OFF。状態は保存、ポップアップ表示側では出さない） */
+var barToggleEl = $("barToggle");
+function setBarsVisible(visible, persist){
+  document.documentElement.classList.toggle("bars-hidden", !visible);
+  barToggleEl.textContent = visible ? "下バー ON" : "下バー OFF";
+  barToggleEl.setAttribute("aria-pressed", visible ? "true" : "false");
+  barToggleEl.title = visible
+    ? "全窓の下部バー（音量・panなど）を隠して映像を大きくする"
+    : "全窓の下部バー（音量・panなど）を表示する";
+  if (persist !== false && !isDisplayMode){
+    try { localStorage.setItem("archive-sync-viewer-pane-bar", visible ? "1" : "0"); } catch(e){}
+  }
+  updateCrossLayout();
+}
+barToggleEl.addEventListener("click", function(){
+  setBarsVisible(document.documentElement.classList.contains("bars-hidden"));
+});
+setBarsVisible(!document.documentElement.classList.contains("bars-hidden"), false);
+
+var theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+function setTheme(mode, persist){
+  theme = mode === "dark" ? "dark" : "light";
+  if (theme === "dark") document.documentElement.dataset.theme = "dark";
+  else delete document.documentElement.dataset.theme;
+  var btn = $("themeBtn");
+  if (btn){
+    btn.textContent = theme === "dark" ? "ライト" : "ダーク";
+    btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+    btn.title = theme === "dark" ? "ライトテーマに切り替える" : "ダークテーマに切り替える";
+  }
+  if (persist !== false && !isDisplayMode){
+    try { localStorage.setItem("archive-sync-viewer-theme", theme); } catch(e){}
+  }
+}
+$("themeBtn").addEventListener("click", function(){ setTheme(theme === "dark" ? "light" : "dark"); });
+setTheme(theme, false);
+
+/* ================= 表示モード（同期／リアルタイム） ================= */
+/* リアルタイムは同期を切るモード。マスター実時刻・
+   窓詳細の同期専用項目はCSS（html.mode-realtime .sync-only）で隠し（±スキップは残す）、
+   ▶／■は一斉再生／一斉停止になる（ボタンの見た目は変えない）。状態は保存する */
+function setMode(mode, persist){
+  viewMode = mode === "realtime" ? "realtime" : "sync";
+  var rt = viewMode === "realtime";
+  document.documentElement.classList.toggle("mode-realtime", rt);
+  [["modeSync","sync"],["modeRealtime","realtime"]].forEach(function(pair){
+    var b = $(pair[0]);
+    if (b){ b.classList.toggle("on", viewMode === pair[1]); b.setAttribute("aria-pressed", viewMode === pair[1] ? "true" : "false"); }
+  });
+  var sb = $("syncBtn"), pb = $("pauseBtn");
+  if (sb){
+    sb.title = rt ? "一斉再生（全窓を現在位置から再生。ライブ窓はライブ端へ）"
+                  : "同期再生（全窓を同じ実時刻の場面に揃えて再生）";
+    sb.setAttribute("aria-label", rt ? "一斉再生" : "同期再生");
+  }
+  if (pb){
+    pb.title = rt ? "一斉停止（全窓を停止）"
+                  : "全停止（全窓を停止。マスター実時刻に停止時点が入る）";
+    pb.setAttribute("aria-label", rt ? "一斉停止" : "全停止");
+  }
+  if (rt) stopSync(false);   // 同期を切る（マスター実時刻は書き換えない）
+  if (persist !== false && !isDisplayMode){
+    try { localStorage.setItem("archive-sync-viewer-mode", viewMode); } catch(e){}
+    save();
+  }
+  tick(); broadcastDisplay();
+}
+$("modeSync").addEventListener("click", function(){ setMode("sync"); });
+$("modeRealtime").addEventListener("click", function(){ setMode("realtime"); });
+setMode(document.documentElement.classList.contains("mode-realtime") ? "realtime" : "sync", false);
+
+/* ================= マスター実時刻（カレンダー選択時は0:00:00） ================= */
+/* カレンダーで日付を選ぶと時刻部分が前の値のまま残るため、日付だけが
+   変わった変更では時刻を00:00:00に書き換える。時刻を直接編集した
+   場合（日付が同じ／時刻も変わっている）はそのままにする。
+   空欄からカレンダーで選んだ場合も0:00:00にする（キー入力で
+   日時を打った場合は打った時刻を尊重する）。 */
+var masterInputEl = $("masterInput");
+var masterPrevValue = masterInputEl.value;
+var masterTyped = false;
+function setMasterInput(epochMs){
+  masterInputEl.value = toInputValue(epochMs);
+  masterPrevValue = masterInputEl.value;
+}
+function normTimePart(v){
+  var t = (v || "").slice(11).split(":");
+  return pad(parseInt(t[0], 10) || 0) + ":" + pad(parseInt(t[1], 10) || 0) +
+         ":" + pad(parseInt(t[2], 10) || 0);
+}
+masterInputEl.addEventListener("focus", function(){
+  masterPrevValue = masterInputEl.value;
+  masterTyped = false;
+});
+masterInputEl.addEventListener("keydown", function(e){
+  if (e.key !== "Tab" && e.key !== "Escape") masterTyped = true;
+});
+masterInputEl.addEventListener("paste", function(){ masterTyped = true; });
+masterInputEl.addEventListener("change", function(){
+  var v = masterInputEl.value;
+  if (v){
+    var dateChanged = v.slice(0, 10) !== masterPrevValue.slice(0, 10);
+    var timeSame = normTimePart(v) === normTimePart(masterPrevValue) ||
+      (v.length === 16 && v.slice(11) === masterPrevValue.slice(11, 16)); // 秒が落ちた形式でも日付だけの変更とみなす
+    var fromEmptyByCalendar = !masterPrevValue && !masterTyped;
+    if ((masterPrevValue && dateChanged && timeSame) || fromEmptyByCalendar)
+      masterInputEl.value = v.slice(0, 10) + "T00:00:00";
+  }
+  masterPrevValue = masterInputEl.value;
+  masterTyped = false;
+});
+
+/* ================= 同期 ================= */
+/* 同期位置を1窓に適用する。ライブ窓はマスター実時刻へは寄せずライブ端で再生し、
+   アーカイブだけを実時刻に揃える（混在時はライブが実時間のまま流れる） */
+function applySyncPos(p, masterEpoch, playNoStart){
+  if (isLivePane(p)){ goLiveEdge(p); return "live"; }
+  var exp = expectedPos(p, masterEpoch);
+  if (exp == null){ if (playNoStart) playPane(p); return "nostart"; }
+  if (exp < 0){ pausePane(p); seekPane(p, 0); return "waiting"; }
+  var dur = getDur(p);
+  if (dur != null && exp > dur + 2){ pausePane(p); return "ended"; }
+  seekPane(p, exp); playPane(p);
+  return "synced";
+}
+function startSync(masterEpoch, note){
+  if (viewMode !== "sync") return;
+  if (!panes.length){ setStatus("先に窓を追加してください。", "err"); return; }
+  sync.active = true;
+  sync.masterEpoch = masterEpoch;
+  sync.startedAt = Date.now();
+  setMasterInput(masterEpoch);
+
+  var synced = 0, waiting = 0, noStart = 0, live = 0;
+  panes.forEach(function(p){
+    var r = applySyncPos(p, masterEpoch, true);
+    if (r === "live") live++;
+    else if (r === "nostart") noStart++;
+    else { synced++; if (r === "waiting") waiting++; }
+  });
+  var msg = "同期再生中：マスター実時刻 " + fmtClock(masterEpoch) + " から（同期対象 " + synced + "窓";
+  if (waiting) msg += "、うち開始待ち " + waiting + "窓";
+  if (live) msg += "、ライブ端で追随 " + live + "窓";
+  if (noStart) msg += "、開始日時未設定のためそのまま再生 " + noStart + "窓";
+  msg += "）。" + (note || "");
+  setStatus(msg, "ok");
+  tick(); broadcastDisplay();
+}
+function stopSync(updateMaster){
+  if (sync.active && updateMaster) setMasterInput(currentMasterEpoch());
+  sync.active = false;
+}
+function onSyncClick(){
+  if (!panes.length){ setStatus("先に窓を追加してください。", "err"); return; }
+  if (viewMode === "realtime"){
+    panes.forEach(function(p){ if (isLivePane(p)) goLiveEdge(p); else playPane(p); });
+    setStatus("全窓を一斉再生しました（ライブ。各窓は独立に再生されます）。", "ok");
+    tick(); broadcastDisplay();
+    return;
+  }
+  var v = $("masterInput").value;
+  if (v){
+    var t = new Date(v).getTime();
+    if (!isFinite(t)){ setStatus("マスター実時刻の形式が不正です。", "err"); return; }
+    startSync(t);
+    return;
+  }
+  var m = mainPane();
+  if (!m){ setStatus("窓がありません。", "err"); return; }
+  /* メインがライブで開始日時が無くても、現在時刻をマスターにすれば
+     ライブはライブ端、アーカイブは現在時刻の場面で同期再生できる */
+  if (isLivePane(m) && paneRealEpoch(m, getPos(m)) == null){
+    startSync(Date.now(), "基準は現在時刻です（メインはライブ端で追随）。");
+    return;
+  }
+  syncFromPane(m, true);
+}
+$("syncBtn").addEventListener("click", onSyncClick);
+function syncFromPane(p, isMainDefault){
+  var pos = getPos(p);
+  var real = paneRealEpoch(p, pos);
+  if (real == null){
+    setStatus("基準にできません：「" + p.label + "」に配信開始日時が未設定か、まだ再生位置を取得できていません。" +
+      (isMainDefault ? "マスター実時刻を直接指定するか、メイン窓に開始日時を入れてください。" : ""), "err");
+    return;
+  }
+  startSync(real, "基準は「" + p.label + "」の現在位置です。");
+}
+function onPauseClick(){
+  if (viewMode === "realtime"){
+    panes.forEach(pausePane);
+    setStatus("全窓を一斉停止しました（ライブ）。", "ok");
+    tick(); broadcastDisplay();
+    return;
+  }
+  stopSync(true);
+  panes.forEach(pausePane);
+  setStatus("全窓を停止しました。マスター実時刻には停止時点の時刻を入れてあるので、「同期再生」で続きから再開できます。");
+  tick(); broadcastDisplay();
+}
+$("pauseBtn").addEventListener("click", onPauseClick);
+/* ±スキップは両モードで使える。同期中はマスター実時刻をずらし、
+   それ以外（同期停止中・リアルタイム）は全窓まとめて相対シークする */
+Array.prototype.forEach.call(document.querySelectorAll(".skipBtn"), function(btn){
+  btn.addEventListener("click", function(){
+    var delta = parseInt(btn.getAttribute("data-skip"), 10);
+    if (!panes.length){ setStatus("先に窓を追加してください。", "err"); return; }
+    if (viewMode === "realtime"){
+      panes.forEach(function(p){
+        if (isLivePane(p)) return;   // ライブは過去／未来へは動かせない
+        var pos = getPos(p);
+        if (pos != null) seekPane(p, pos + delta);
+      });
+      rtSeekSeq++;   // ポップ表示側にも同じ移動をさせる
+      setStatus("全窓を" + (delta>0?"＋":"") + delta + "秒移動しました（ライブ）。", "ok");
+    } else if (sync.active){
+      sync.masterEpoch += delta*1000;
+      var m = currentMasterEpoch();
+      setMasterInput(m);
+      panes.forEach(function(p){ applySyncPos(p, m, false); });
+      setStatus("全窓を" + (delta>0?"＋":"") + delta + "秒移動しました（マスター " + fmtClock(m) + "）。", "ok");
+    } else {
+      panes.forEach(function(p){
+        if (isLivePane(p)) return;   // ライブは過去／未来へは動かせない
+        var pos = getPos(p);
+        if (pos != null) seekPane(p, pos + delta);
+      });
+      var v = $("masterInput").value;
+      if (v){
+        var t = new Date(v).getTime();
+        if (isFinite(t)) setMasterInput(t + delta*1000);
+      }
+      setStatus("全窓を" + (delta>0?"＋":"") + delta + "秒移動しました。", "ok");
+    }
+    tick(); broadcastDisplay();
+  });
+});
+
+/* メインに合わせる：同じ場面で止めた状態から補正値を逆算 */
+function alignToMain(p, offInput){
+  if (isLivePane(p)){ setStatus("ライブ窓はライブ端で実時間に追随するため、補正の自動計算はできません。配信終了後にアーカイブ（watch URL）で追加し直してください。", "err"); return; }
+  var m = mainPane();
+  if (!m || m.id === p.id){ setStatus("メイン窓自身には合わせられません。サブ窓で押してください。", "err"); return; }
+  var mReal = paneRealEpoch(m, getPos(m));
+  var pPos = getPos(p), pStart = startEpoch(p);
+  if (mReal == null){ setStatus("メイン窓に配信開始日時が未設定か、再生位置を取得できません。", "err"); return; }
+  if (pStart == null){ setStatus("この窓に配信開始日時を入れてから押してください。", "err"); return; }
+  if (pPos == null){ setStatus("この窓の再生位置を取得できません。少し再生してから止めて試してください。", "err"); return; }
+  // pos = (master - start)/1000 + offset  =>  offset = pos - (master - start)/1000
+  var offset = Math.round((pPos - (mReal - pStart)/1000) * 10) / 10;
+  p.offset = offset;
+  if (offInput) offInput.value = offset;
+  save(); tick(); broadcastDisplay();
+  setStatus("「" + p.label + "」の補正を " + offset + " 秒に設定しました（メインの実時刻 " + fmtClock(mReal) + " に一致）。", "ok");
+}
+
+/* ライブ端へ */
+function goLiveEdge(p){
+  var r = rec(p.id);
+  r.lastSeekAt = Date.now();   // tick側の再開判定と競合しないよう間隔を空ける
+  var dur = getDur(p), pos = getPos(p);
+  /* 既にライブ端付近なら後ろへシークしない。大きく遅れているときだけ端へ寄せる */
+  if (dur != null && (pos == null || dur - pos >= 5)) seekPane(p, Math.max(0, dur - 2));
+  playPane(p);
+}
+
+/* ================= 同期時刻の表示（時:分:秒だけ） ================= */
+/* 上部バーはマスター実時刻、各窓はその窓の再生位置が指す実時刻を出す。
+   同期モードのみ（リアルタイムでは出さない）。位置・再生状態などは出さない。
+   上部は同期中は進み続ける現在値、停止中は入力欄の値（空欄ならメイン窓の
+   現在位置の実時刻）。決められない間は隠す。窓側は開始日時か再生位置が
+   取れない間は隠す。秒の境目に遅れないようtick（1秒）とは別に短い間隔でも呼ぶ */
+function updateTimeDisplays(){
+  if (isDisplayMode) return;
+  var show = viewMode === "sync";
+  var clockEl = $("masterClock");
+  var masterEpoch = null;
+  if (show){
+    if (sync.active) masterEpoch = currentMasterEpoch();
+    else {
+      var v = $("masterInput").value;
+      var t = v ? new Date(v).getTime() : NaN;
+      if (isFinite(t)) masterEpoch = t;
+      else {
+        var m = mainPane();
+        if (m) masterEpoch = paneRealEpoch(m, getPos(m));
+      }
+    }
+  }
+  if (clockEl){
+    if (masterEpoch == null) clockEl.hidden = true;
+    else {
+      clockEl.hidden = false;
+      var txt = fmtHms(masterEpoch);
+      if (clockEl.textContent !== txt) clockEl.textContent = txt;
+    }
+  }
+  panes.forEach(function(p){
+    if (!p._dom || !p._dom.timeEl) return;
+    var real = show ? paneRealEpoch(p, getPos(p)) : null;
+    if (real == null){ p._dom.timeEl.hidden = true; return; }
+    p._dom.timeEl.hidden = false;
+    var txt = fmtClock(real);
+    if (p._dom.timeEl.textContent !== txt) p._dom.timeEl.textContent = txt;
+  });
+}
+
+/* ================= 定期更新・ズレ補正 ================= */
+function tick(){
+  if (isDisplayMode){ displayTick(); return; }
+  updateTimeDisplays();
+  var master = sync.active ? currentMasterEpoch() : null;
+  if (layout === "cross") updateCrossLayout();
+  panes.forEach(function(p){
+    if (!p._dom) return;
+    if ((p.pan || 0) !== 0 || p._panConnected) applyPan(p, true);
+    var r = rec(p.id);
+    var pos = getPos(p), dur = getDur(p);
+
+    if (!sync.active) return;
+    var exp = expectedPos(p, master);
+    if (isLivePane(p)){
+      /* ライブはズレ補正で過去へシークしない。止まっていたらライブ端から再開する */
+      if (r.ready && r.state === "停止中" && Date.now() - r.lastSeekAt > 4000) goLiveEdge(p);
+      return;
+    }
+    if (exp == null) return;   // 開始日時未設定＝同期対象外
+    if (exp < 0){
+      if (r.state === "再生中") pausePane(p);
+      return;
+    }
+    if (dur != null && exp > dur + 2){
+      if (r.state === "再生中") pausePane(p);
+      return;
+    }
+    if (pos == null) return;
+    /* メイン窓の手動シーク検出が確定待ちの間は、ズレ補正で戻さない */
+    if (typeof mainSeekWatch !== "undefined" && mainSeekWatch && mainSeekWatch.pendingPos != null && mainPane() && p.id === mainPane().id) return;
+    var drift = pos - exp;
+    var abs = Math.abs(drift);
+
+    // 2秒以上ズレたら寄せる（シーク直後・バッファ中は触らない）
+    if (abs >= 2 && r.ready && r.state !== "バッファ中" && Date.now() - r.lastSeekAt > 4000){
+      seekPane(p, exp);
+      if (r.state !== "再生中") playPane(p);
+    } else if (r.state === "停止中" && Date.now() - r.lastSeekAt > 4000 && abs < 2) {
+      // 開始待ちから到達した窓などを再生開始
+      playPane(p);
+    }
+  });
+  handlePopupClosedCheck();
+  broadcastDisplay();   // 表示専用ウィンドウへの1秒ハートビート
+}
+setInterval(tick, 1000);
+setInterval(updateTimeDisplays, 250);   // 時刻表示だけ秒の境目に追随させる
+
+/* ================= メイン窓のシーク検出 ================= */
+/* 同期モードでメイン窓のシークバーを動かしたら、その位置の実時刻を
+   新しいマスター実時刻にする。埋め込みプレイヤーのシーク操作そのものは
+   受け取れないため、再生位置の跳び（通常の進行では説明できない変化）を
+   250ms間隔で見て検出する。自分で出したシーク（同期開始・±スキップ・
+   ズレ補正）の直後は無視する。ドラッグ中は位置が何度も跳ぶので、
+   跳びが止まって約0.75秒落ち着いてから1回だけ反映する。
+   ライブ窓はライブ端追随と競合するため対象外（アーカイブのメインのみ）。
+   同期停止中はマスター実時刻の入力欄へ入れるだけにし、再生は始めない。 */
+var mainSeekWatch = {id:null, pos:null, at:0, pendingPos:null, pendingSince:0};
+function checkMainSeek(){
+  if (isDisplayMode || viewMode !== "sync"){ mainSeekWatch.id = null; mainSeekWatch.pos = null; mainSeekWatch.pendingPos = null; return; }
+  var m = mainPane();
+  if (!m || isLivePane(m) || startEpoch(m) == null){ mainSeekWatch.id = null; mainSeekWatch.pos = null; mainSeekWatch.pendingPos = null; return; }
+  var r = rec(m.id), pos = getPos(m), now = Date.now();
+  if (pos == null || !r.ready || r.state === "バッファ中"){ return; }
+  if (mainSeekWatch.id !== m.id || mainSeekWatch.pos == null){
+    mainSeekWatch.id = m.id; mainSeekWatch.pos = pos; mainSeekWatch.at = now; mainSeekWatch.pendingPos = null;
+    return;
+  }
+  var elapsed = (now - mainSeekWatch.at) / 1000;
+  var expectedDelta = r.state === "再生中" ? elapsed : 0;
+  var jump = pos - mainSeekWatch.pos - expectedDelta;
+  var ownSeek = now - r.lastSeekAt < 2000;
+  mainSeekWatch.pos = pos; mainSeekWatch.at = now;
+  if (ownSeek){ mainSeekWatch.pendingPos = null; return; }
+  if (Math.abs(jump) >= 2.5){
+    mainSeekWatch.pendingPos = pos;
+    mainSeekWatch.pendingSince = now;
+    return;
+  }
+  if (mainSeekWatch.pendingPos != null && now - mainSeekWatch.pendingSince >= 750){
+    var targetPos = pos;
+    mainSeekWatch.pendingPos = null;
+    var real = paneRealEpoch(m, targetPos);
+    if (real == null) return;
+    if (sync.active){
+      sync.masterEpoch = real;
+      sync.startedAt = now;
+      setMasterInput(real);
+      panes.forEach(function(p){ if (p.id !== m.id) applySyncPos(p, real, false); });
+      setStatus("メイン窓のシークに合わせて、マスター実時刻を " + fmtClock(real) + " にしました。", "toast");
+      tick(); broadcastDisplay();
+    } else {
+      setMasterInput(real);
+    }
+  }
+}
+setInterval(checkMainSeek, 250);
+
+/* ================= 保存・復元 ================= */
+function serialize(){
+  return {
+    orderVersion: 2,
+    layout: layout,
+    mode: viewMode,
+    mainIndex: Math.max(0, panes.findIndex(function(p){ return p.id===mainId; })),
+    panes: panes.map(function(p){
+      return {type:p.type, kind:p.kind, vid:p.vid, label:p.label,
+              start:p.start, startManual:!!p.startManual, isLive:!!p.isLiveNow, pan:p.pan || 0,
+              offset:p.offset, volume:p.volume, channel:p.channel || null,
+              muted:(popupTargetId === p.id ? popupPrevMuted : p.muted)};
+    })
+  };
+}
+var saveTimer = null;
+function save(){
+  if (isDisplayMode) return;   // 表示専用側は窓構成を書き換えない
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function(){
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(serialize())); } catch(e){}
+  }, 250);
+}
+function restore(data){
+  if (!data || !Array.isArray(data.panes)) return 0;
+  var added = [];
+  data.panes.forEach(function(s){
+    if (!s || !s.vid || (s.type!=="yt" && s.type!=="tw")) return;
+    added.push(addPane({type:s.type, kind:s.kind||"video", vid:String(s.vid), label:s.label||s.vid}, s));
+  });
+  if (added.length){
+    var idx = Math.min(Math.max(0, data.mainIndex||0), added.length-1);
+    mainId = added[idx].id;
+    /* 旧形式はメインが常に先頭表示だったため、見た目を保つよう先頭へ移す */
+    if (data.orderVersion !== 2 && idx > 0){
+      var mainAdded = added[idx];
+      panes.splice(panes.indexOf(mainAdded), 1);
+      panes.splice(panes.indexOf(added[0]), 0, mainAdded);
+    }
+    applyPaneOrder();
+    refreshMainUi();
+  }
+  if (data.layout) setLayout(["grid","cross"].indexOf(data.layout) >= 0 ? data.layout : "main");
+  if (data.mode) setMode(data.mode);
+  return added.length;
+}
+if (isDisplayMode){
+  initDisplayMode();   // 窓構成の復元・保存・自動取得は走らせない
+} else {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (raw){
+      var n = restore(JSON.parse(raw));
+      if (n) setStatus("前回の窓構成（" + n + "窓）を復元しました。再生は「同期再生」か各窓の再生ボタンから。", "ok");
+    }
+  } catch(e){}
+  if (!panes.length) setToolbarOpen(true, false);
+  updateEmpty(); refreshMainUi(); refreshPopupUi();
+}
+
+/* ================= チャンネルのImport / Export ================= */
+/* 今配置しているチャンネルを文字列にしてクリップボードへコピー（Export）し、その文字列から配信中の
+   チャンネルだけを確認して配置する（Import）。配信中かどうかの確認と
+   YouTube／Twitch VOD窓のチャンネル特定はローカルサーバーの /api/meta
+   を使うため、bat起動（localhost）でのみ有効（Twitchチャンネル窓の
+   Exportだけはログイン名が分かるのでlocalhost以外でも可能）。 */
+function fetchMeta(platform, id, timeoutMs){
+  var url = "/api/meta?platform=" + encodeURIComponent(platform) +
+            "&id=" + encodeURIComponent(id);
+  var opts = {headers:{"Accept":"application/json"}};
+  var timer = null;
+  if ("AbortController" in window){
+    var ctl = new AbortController();
+    opts.signal = ctl.signal;
+    timer = setTimeout(function(){ ctl.abort(); }, timeoutMs || 20000);
+  }
+  return fetch(url, opts)
+    .then(function(r){ return r.json(); })
+    .then(function(data){ clearTimeout(timer); return data; },
+          function(err){ clearTimeout(timer); throw err; });
+}
+/* 窓のチャンネルを特定する。既知ならそのまま、未知なら /api/meta で取得する */
+function resolvePaneChannel(p){
+  if (p.channel) return Promise.resolve(p.channel);
+  if (p.type === "tw" && p.kind !== "vod"){
+    p.channel = {platform:"twitch", login:p.vid.toLowerCase(),
+                 name:p.label.replace(/^Twitch\s+/i, "") === p.vid ? "" :
+                      p.label.replace(/^Twitch\s+/i, "")};
+    return Promise.resolve(p.channel);
+  }
+  if (!isLocalHost) return Promise.resolve(null);
+  var platform = p.type === "yt" ? "youtube" : "twitch-video";
+  return fetchMeta(platform, p.vid).then(function(data){
+    if (!data || !data.ok) return null;
+    if (p.type === "yt" && data.channelId)
+      p.channel = {platform:"youtube", channelId:String(data.channelId),
+                   name:data.author ? String(data.author) : ""};
+    else if (p.type === "tw" && data.channelLogin)
+      p.channel = {platform:"twitch", login:String(data.channelLogin).toLowerCase(),
+                   name:data.author ? String(data.author) : ""};
+    return p.channel || null;
+  }).catch(function(){ return null; });
+}
+function copyTextToClipboard(text){
+  if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext)
+    return navigator.clipboard.writeText(text).then(function(){ return true; },
+                                                     function(){ return false; });
+  return Promise.resolve(false).then(function(){
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch(e){ ok = false; }
+    ta.remove();
+    return ok;
+  });
+}
+var channelBusy = false;
+function exportChannels(){
+  if (isDisplayMode || channelBusy) return;
+  if (!panes.length){
+    setStatus("配置中の窓がありません。先に配信を追加してください。", "err");
+    return;
+  }
+  channelBusy = true;
+  var btn = $("channelExportBtn");
+  btn.disabled = true;
+  Promise.all(panes.map(resolvePaneChannel)).then(function(channels){
+    var list = [], seen = {}, skipped = 0;
+    channels.forEach(function(c){
+      if (!c){ skipped++; return; }
+      var key = c.platform + ":" + (c.channelId || c.login);
+      if (seen[key]) return;
+      seen[key] = true;
+      list.push(c.platform === "youtube"
+        ? {platform:"youtube", channelId:c.channelId, name:c.name || ""}
+        : {platform:"twitch", login:c.login, name:c.name || c.login});
+    });
+    save();   // 特定できたチャンネルは窓構成にも保存しておく
+    if (!list.length){
+      setStatus("チャンネルを特定できませんでした。" +
+        (isLocalHost ? "時間をおいてもう一度試してください。"
+                     : "Exportはbat起動（localhost）で開いた場合に有効です。"), "err");
+      return;
+    }
+    var text = JSON.stringify(list);
+    return copyTextToClipboard(text).then(function(copied){
+      var note = skipped ? "（特定できなかった" + skipped + "窓は除きました）" : "";
+      if (copied){
+        setStatus(list.length + "件のチャンネルをクリップボードへコピーしました" + note + "。Importで貼り付けると配信中のものだけを配置できます。", "toast");
+      } else {
+        openChannelDialog("copy", text);
+        setStatus("クリップボードへ自動コピーできなかったため、文字列を表示しました。手動でコピーしてください" + note + "。", "err");
+      }
+    });
+  }).catch(function(){
+    setStatus("Exportに失敗しました。もう一度試してください。", "err");
+  }).then(function(){
+    channelBusy = false;
+    btn.disabled = false;
+  });
+}
+
+/* 今見ている配信そのものを共有するExport。窓の並び順のまま、
+   配信・アーカイブの特定情報と配信開始日時を文字列にする。
+   Import側は配信中確認をせず、そのまま同じ窓を配置する */
+function exportStreams(){
+  if (isDisplayMode || channelBusy) return;
+  if (!panes.length){
+    setStatus("配置中の窓がありません。先に配信を追加してください。", "err");
+    return;
+  }
+  var list = panes.map(function(p){
+    var entry = {platform: p.type === "yt" ? "youtube" : "twitch",
+                 kind: p.kind, name: p.label || "",
+                 start: p.start || "", isLive: !!p.isLiveNow};
+    if (p.type === "yt") entry.videoId = p.vid;
+    else if (p.kind === "vod") entry.vodId = p.vid;
+    else entry.login = p.vid;
+    if (p.channel) entry.channel = p.channel;
+    return entry;
+  });
+  var text = JSON.stringify({type:"streams", streams:list});
+  copyTextToClipboard(text).then(function(copied){
+    if (copied){
+      setStatus(list.length + "件の配信をクリップボードへコピーしました。Importで貼り付けると同じ窓をそのまま配置できます。", "toast");
+    } else {
+      openChannelDialog("copy", text);
+      setStatus("クリップボードへ自動コピーできなかったため、文字列を表示しました。手動でコピーしてください。", "err");
+    }
+  });
+}
+
+/* Importダイアログ（Exportの手動コピー表示にも使う） */
+var channelDialogMode = "import";
+var channelDialogReturnFocus = null;
+function openChannelDialog(mode, text){
+  channelDialogMode = mode;
+  channelDialogReturnFocus = document.activeElement;
+  var overlay = $("channelDialogOverlay"), ta = $("channelDialogText");
+  $("channelDialogTitle").textContent = mode === "copy" ? "Export" : "Import";
+  $("channelDialogDesc").textContent = mode === "copy"
+    ? "下の文字列をコピーして控えておいてください。Importで貼り付けると、配信中のチャンネルだけを配置できます。"
+    : "Exportした文字列を貼り付けてください。各チャンネルが配信中かを確認し、配信中のものだけを配置します（現在の窓と置き換えます。配信中が0件の場合は現在の窓を残します）。";
+  $("channelDialogRun").hidden = mode === "copy";
+  $("channelDialogCancel").textContent = mode === "copy" ? "閉じる" : "キャンセル";
+  ta.readOnly = mode === "copy";
+  if (typeof text === "string") ta.value = text;
+  overlay.hidden = false;
+  ta.focus();
+  if (mode === "copy") ta.select();
+}
+function closeChannelDialog(){
+  if (channelBusy && channelDialogMode === "import") return;
+  $("channelDialogOverlay").hidden = true;
+  if (channelDialogReturnFocus && channelDialogReturnFocus.focus)
+    channelDialogReturnFocus.focus();
+}
+/* Import文字列の検証は厳密に行う（他人の文字列を貼る場合もあるため）。
+   platform/channelId/loginの形式が想定と違う項目が1件でもあれば
+   全体を実行せず、理由だけを表示する。貼り付けた値そのものは
+   画面に挿入しない（表示はtextContentのみ） */
+function parseChannelList(text){
+  var data;
+  try { data = JSON.parse(String(text || "").trim()); }
+  catch(e){ return {error:"文字列を読み取れませんでした。Exportでコピーした文字列をそのまま貼り付けてください。"}; }
+  if (data && !Array.isArray(data) && data.type === "streams"){
+    if (!Array.isArray(data.streams) || !data.streams.length)
+      return {error:"配信の一覧が見つかりませんでした。Exportでコピーした文字列をそのまま貼り付けてください。"};
+    if (data.streams.length > 50)
+      return {error:"件数が多すぎます（上限50件）。文字列を確認してください。"};
+    var streams = [];
+    for (var j = 0; j < data.streams.length; j++){
+      var st = data.streams[j], atSt = (j + 1) + "件目";
+      if (!st || typeof st !== "object" || Array.isArray(st))
+        return {error:atSt + "の形式が正しくありません。Importを実行しませんでした。"};
+      var nm = typeof st.name === "string"
+        ? st.name.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 200) : "";
+      var startVal = (typeof st.start === "string" &&
+                      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(st.start))
+                     ? st.start : "";
+      if (st.platform === "youtube"){
+        if (typeof st.videoId !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(st.videoId))
+          return {error:atSt + "のvideoIdの形式が正しくありません。Importを実行しませんでした。"};
+        streams.push({platform:"youtube", videoId:st.videoId,
+                      kind: st.kind === "live" ? "live" : "video",
+                      name:nm, start:startVal, isLive:!!st.isLive,
+                      channel:sanitizeChannel(st.channel)});
+      } else if (st.platform === "twitch" && st.kind === "vod"){
+        if (typeof st.vodId !== "string" || !/^\d+$/.test(st.vodId))
+          return {error:atSt + "のvodIdの形式が正しくありません。Importを実行しませんでした。"};
+        streams.push({platform:"twitch", vodId:st.vodId, kind:"vod",
+                      name:nm, start:startVal, isLive:false,
+                      channel:sanitizeChannel(st.channel)});
+      } else if (st.platform === "twitch"){
+        if (typeof st.login !== "string" || !/^[A-Za-z0-9_]{1,25}$/.test(st.login))
+          return {error:atSt + "のloginの形式が正しくありません。Importを実行しませんでした。"};
+        streams.push({platform:"twitch", login:st.login.toLowerCase(), kind:"live",
+                      name:nm, start:startVal, isLive:!!st.isLive,
+                      channel:sanitizeChannel(st.channel)});
+      } else {
+        return {error:atSt + "のplatformが想定外です。Importを実行しませんでした。"};
+      }
+    }
+    return {streams:streams};
+  }
+  if (data && !Array.isArray(data) && Array.isArray(data.channels)) data = data.channels;
+  if (!Array.isArray(data) || !data.length)
+    return {error:"チャンネルの一覧が見つかりませんでした。Exportでコピーした文字列をそのまま貼り付けてください。"};
+  if (data.length > 50)
+    return {error:"件数が多すぎます（上限50件）。文字列を確認してください。"};
+  var list = [], seen = {};
+  for (var i = 0; i < data.length; i++){
+    var c = data[i], at = (i + 1) + "件目";
+    if (!c || typeof c !== "object" || Array.isArray(c))
+      return {error:at + "の形式が正しくありません。Importを実行しませんでした。"};
+    if (c.name !== undefined && typeof c.name !== "string")
+      return {error:at + "のnameの形式が正しくありません。Importを実行しませんでした。"};
+    var name = typeof c.name === "string"
+      ? c.name.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 200) : "";
+    var entry = null;
+    if (c.platform === "youtube"){
+      if (typeof c.channelId !== "string" || !/^UC[A-Za-z0-9_-]{22}$/.test(c.channelId))
+        return {error:at + "のchannelIdの形式が正しくありません。Importを実行しませんでした。"};
+      entry = {platform:"youtube", channelId:c.channelId, name:name};
+    } else if (c.platform === "twitch"){
+      if (typeof c.login !== "string" || !/^[A-Za-z0-9_]{1,25}$/.test(c.login))
+        return {error:at + "のloginの形式が正しくありません。Importを実行しませんでした。"};
+      entry = {platform:"twitch", login:c.login.toLowerCase(), name:name};
+    } else {
+      return {error:at + "のplatformが想定外です。Importを実行しませんでした。"};
+    }
+    var key = entry.platform + ":" + (entry.channelId || entry.login);
+    if (seen[key]) continue;
+    seen[key] = true;
+    list.push(entry);
+  }
+  return {list:list};
+}
+function importChannels(){
+  if (isDisplayMode || channelBusy) return;
+  var parsed = parseChannelList($("channelDialogText").value);
+  if (parsed.error){
+    setStatus(parsed.error, "err");
+    return;
+  }
+  if (parsed.streams){
+    /* 配信そのものの共有は配信中確認をせず、文字列の順番のまま
+       現在の窓と置き換える */
+    panes.slice().forEach(function(p){ removePane(p.id); });
+    parsed.streams.forEach(function(st){
+      var saved = {isLive:st.isLive, start:st.start, channel:st.channel};
+      if (st.platform === "youtube")
+        addPane({type:"yt", kind:st.kind, vid:st.videoId,
+                 label:st.name || ("YouTube " + st.videoId)}, saved);
+      else if (st.kind === "vod")
+        addPane({type:"tw", kind:"vod", vid:st.vodId,
+                 label:st.name || ("Twitch VOD " + st.vodId)}, saved);
+      else
+        addPane({type:"tw", kind:"live", vid:st.login,
+                 label:st.name || ("Twitch " + st.login)}, saved);
+    });
+    applyPaneOrder(); refreshMainUi(); updateEmpty(); updateCrossLayout(); save();
+    closeChannelDialog();
+    setStatus(parsed.streams.length + "件の配信を配置しました。", "toast");
+    return;
+  }
+  var list = parsed.list;
+  if (!isLocalHost){
+    setStatus("Importはbat起動（localhost）で開いた場合のみ有効です。配信中かどうかを確認できません。", "err");
+    return;
+  }
+  channelBusy = true;
+  var runBtn = $("channelDialogRun"), cancelBtn = $("channelDialogCancel");
+  runBtn.disabled = true; cancelBtn.disabled = true;
+  runBtn.textContent = "配信中か確認中… (0/" + list.length + ")";
+  /* 確認は一括リクエストで投げる。サーバー側がYouTube全件を並行取得し、
+     Twitchは1回の問い合わせで全件返すので、1件ずつ順番に確認するより
+     大幅に速い。一括が失敗した場合は従来の1件ずつ確認へ落とす
+     （サーバーは1リクエストずつ処理するため、同時に投げると後ろの件が
+     タイムアウトに当たって件数が毎回変わる。それは避ける）。 */
+  function checkOne(c){
+    var platform = c.platform === "youtube" ? "youtube-channel" : "twitch-channel";
+    var id = c.platform === "youtube" ? c.channelId : c.login;
+    return fetchMeta(platform, id).then(function(data){
+      return {channel:c, data:data, failed:!(data && data.ok)};
+    }).catch(function(){ return {channel:c, data:null, failed:true}; });
+  }
+  function checkSequential(channels, doneCount){
+    var out = [], chain = Promise.resolve();
+    channels.forEach(function(c, i){
+      chain = chain.then(function(){
+        runBtn.textContent = "配信中か確認中… (" + (doneCount + i) + "/" + list.length + ")";
+        return checkOne(c).then(function(r){
+          if (!r.failed) return r;
+          return checkOne(c);
+        }).then(function(r){ out.push(r); });
+      });
+    });
+    return chain.then(function(){ return out; });
+  }
+  function checkBatch(platform, channels){
+    if (!channels.length) return Promise.resolve([]);
+    var ids = channels.map(function(c){ return c.channelId || c.login; }).join(",");
+    return fetchMeta(platform, ids, 60000).then(function(data){
+      if (!data || !data.ok || !Array.isArray(data.results)) throw new Error("batch failed");
+      var byId = {};
+      data.results.forEach(function(r){ if (r && r.id) byId[r.id] = r; });
+      return channels.map(function(c){
+        var r = byId[c.channelId || c.login];
+        if (!r || r.ok === false) return {channel:c, data:null, failed:true};
+        return {channel:c, data:r, failed:false};
+      });
+    });
+  }
+  var ytList = list.filter(function(c){ return c.platform === "youtube"; });
+  var twList = list.filter(function(c){ return c.platform === "twitch"; });
+  var results = [];
+  checkBatch("youtube-channels", ytList).catch(function(){
+    return checkSequential(ytList, 0);
+  }).then(function(ytResults){
+    results = results.concat(ytResults);
+    runBtn.textContent = "配信中か確認中… (" + ytResults.length + "/" + list.length + ")";
+    return checkBatch("twitch-channels", twList).catch(function(){
+      return checkSequential(twList, ytResults.length);
+    });
+  }).then(function(twResults){
+    results = results.concat(twResults);
+    /* 失敗した件だけ1回やり直す（一括取得の一時的な失敗を拾う） */
+    var failedIdx = [];
+    results.forEach(function(r, i){ if (r.failed) failedIdx.push(i); });
+    if (!failedIdx.length) return;
+    return checkSequential(failedIdx.map(function(i){ return results[i].channel; }),
+                           list.length - failedIdx.length)
+      .then(function(retried){
+        failedIdx.forEach(function(idx, j){ results[idx] = retried[j]; });
+      });
+  }).then(function(){
+    /* 確認はYouTube→Twitchの順で投げるが、窓の配置順は文字列の順番に
+       合わせる。元の並び順で結果を並べ替えてから配置する */
+    var orderOf = {};
+    list.forEach(function(c, i){ orderOf[c.platform + ":" + (c.channelId || c.login)] = i; });
+    results.sort(function(a, b){
+      return orderOf[a.channel.platform + ":" + (a.channel.channelId || a.channel.login)] -
+             orderOf[b.channel.platform + ":" + (b.channel.channelId || b.channel.login)];
+    });
+    runBtn.textContent = "配信中か確認中… (" + list.length + "/" + list.length + ")";
+    var live = [], offline = 0, failed = 0;
+    results.forEach(function(r){
+      if (r.failed){ failed++; return; }
+      if (!r.data.isLiveNow){ offline++; return; }
+      if (r.channel.platform === "youtube" && !r.data.videoId){ failed++; return; }
+      live.push(r);
+    });
+    /* 結果の内訳（配信なし／確認できなかった件数）を必ず出す。
+       「配信中なのに配置されない」場合の切り分けに使う */
+    var breakdown = [];
+    if (offline) breakdown.push("配信なし" + offline + "件");
+    if (failed) breakdown.push("確認できなかった" + failed + "件");
+    var breakdownText = breakdown.length ? "（" + breakdown.join("、") + "）" : "";
+    if (!live.length){
+      setStatus(list.length + "件中、配信中のチャンネルはありませんでした" + breakdownText +
+        "。現在の窓はそのまま残しています。", failed === list.length ? "err" : "toast");
+      return;
+    }
+    /* 配信中が1件以上ある場合だけ現在の窓と置き換える。
+       チャンネル共有のImportは今配信中のものを見る用途なので、
+       モードは自動でライブに切り替える */
+    setMode("realtime");
+    panes.slice().forEach(function(p){ removePane(p.id); });
+    live.forEach(function(r){
+      var c = r.channel, data = r.data;
+      var name = c.name || (data.author ? String(data.author) : "");
+      var start = "";
+      if (data.startTimestamp){
+        var t = Date.parse(data.startTimestamp);
+        if (isFinite(t)) start = toInputValue(t);
+      }
+      var saved = {isLive:true, start:start,
+                   channel:{platform:c.platform, channelId:c.channelId,
+                            login:c.login, name:name}};
+      if (c.platform === "youtube")
+        addPane({type:"yt", kind:"live", vid:String(data.videoId),
+                 label:name || ("YouTube " + data.videoId)}, saved);
+      else
+        addPane({type:"tw", kind:"live", vid:c.login,
+                 label:name || ("Twitch " + c.login)}, saved);
+    });
+    applyPaneOrder(); refreshMainUi(); updateEmpty(); updateCrossLayout(); save();
+    setStatus(list.length + "件中" + live.length + "件を配置しました" + breakdownText + "。", "toast");
+  }).catch(function(){
+    setStatus("Importに失敗しました。現在の窓はそのまま残しています。", "err");
+  }).then(function(){
+    channelBusy = false;
+    runBtn.disabled = false; cancelBtn.disabled = false;
+    runBtn.textContent = "配信中を確認して配置";
+    closeChannelDialog();
+  });
+}
+/* Exportは共有するものを選ぶメニューを出す */
+(function(){
+  var btn = $("channelExportBtn"), menu = $("exportMenu");
+  if (!btn || !menu) return;
+  document.body.appendChild(menu);
+  function closeMenu(){
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+  }
+  btn.addEventListener("click", function(){
+    if (isDisplayMode) return;
+    if (!menu.hidden){ closeMenu(); return; }
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    var r = btn.getBoundingClientRect();
+    menu.style.top = (r.bottom + 4) + "px";
+    var left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8);
+    menu.style.left = Math.max(8, left) + "px";
+  });
+  menu.addEventListener("click", function(e){
+    var item = e.target.closest ? e.target.closest("button[data-export]") : null;
+    if (!item) return;
+    closeMenu();
+    if (item.dataset.export === "streams") exportStreams();
+    else exportChannels();
+  });
+  document.addEventListener("click", function(e){
+    if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) closeMenu();
+  });
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape" && !menu.hidden) closeMenu();
+  });
+})();
+$("channelImportBtn").addEventListener("click", function(){
+  if (!isDisplayMode) openChannelDialog("import");
+});
+$("channelDialogCancel").addEventListener("click", closeChannelDialog);
+$("channelDialogRun").addEventListener("click", importChannels);
+$("channelDialogOverlay").addEventListener("click", function(e){
+  if (e.target === this) closeChannelDialog();
+});
+document.addEventListener("keydown", function(e){
+  if (e.key === "Escape" && !$("channelDialogOverlay").hidden){
+    e.stopImmediatePropagation();
+    closeChannelDialog();
+  }
+});
+
+})();
+</script>
+</body>
+</html>
