@@ -3,7 +3,7 @@
 YouTubeとTwitchの配信・アーカイブを副窓で並べて表示し、アーカイブ同士を配信されていた実時間で同期再生できるツールです。
 
 - Web版: https://sync-viewer.pages.dev/
-- ローカル版（Windows）: [sync-viewer-distribution-v61.zip](https://github.com/tunoda-stack/sync-viewer/raw/main/sync-viewer-distribution-v61.zip)
+- ローカル版（Windows）: [sync-viewer-distribution-v66.zip](https://github.com/tunoda-stack/sync-viewer/raw/main/sync-viewer-distribution-v66.zip)
 
 ## 簡単な使い方
 

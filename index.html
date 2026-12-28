@@ -179,6 +179,11 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
   /* 選択中はアクセント塗り＋反転文字＋太字（色だけで示さない） */
   .seg button.on{background:var(--color-accent);color:var(--color-on-accent);font-weight:700;box-shadow:none}
   .seg button.on:hover{background:var(--color-accent-hover);color:var(--color-on-accent)}
+  .seg button.primary{background:var(--color-accent);color:var(--color-on-accent)}
+  .seg button.primary:hover{background:var(--color-accent-hover);color:var(--color-on-accent)}
+  .seg button:disabled{opacity:.45;cursor:default}
+  .seg .layout-menu-wrap{border-left:1px solid var(--color-border);display:inline-flex}
+  .seg button:disabled:hover{background:transparent;color:var(--color-text-muted)}
   /* レイアウト切替は1つのボタンから生えてくるメニュー。ボタンには現在の
      レイアウト名を表示し、クリックで3つの選択肢が下に出る。
      メニューは上部バーのoverflowに切られないようposition:fixedで出し、
@@ -510,8 +515,10 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
         <button id="modeSync" type="button" class="on" aria-pressed="true" title="同期モード（全窓を同じ実時刻の場面に揃える）">同期</button>
         <button id="modeRealtime" type="button" aria-pressed="false" title="ライブ視聴（同期を切り、各窓を独立に再生する。実時刻は表示しない。±スキップは全窓まとめて相対シーク）">ライブ</button>
       </span>
-      <button id="syncBtn" class="primary icon-btn" type="button" title="同期再生（全窓を同じ実時刻の場面に揃えて再生）" aria-label="同期再生">▶</button>
-      <button id="pauseBtn" class="icon-btn" type="button" title="全停止（全窓を停止。マスター実時刻に停止時点が入る）" aria-label="全停止">■</button>
+      <span class="seg" role="group" aria-label="再生と停止">
+        <button id="syncBtn" class="primary icon-btn" type="button" title="同期再生（全窓を同じ実時刻の場面に揃えて再生）" aria-label="同期再生">▶</button>
+        <button id="pauseBtn" class="icon-btn" type="button" title="全停止（全窓を停止。マスター実時刻に停止時点が入る）" aria-label="全停止">■</button>
+      </span>
       <button id="muteAllBtn" type="button" disabled aria-pressed="false" title="全窓を消音する" aria-label="全窓を消音する">全消音</button>
       <span class="seg skip-seg" role="group" aria-label="全窓まとめて移動">
         <button class="skipBtn" type="button" data-skip="-60" title="全窓を1分戻す" aria-label="全窓を1分戻す">-1m</button>
@@ -529,8 +536,10 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
       <input id="urlInput" type="url" inputmode="url" autocomplete="off" spellcheck="false"
         placeholder="URLを貼って追加"
         aria-label="追加する配信のURL（watch・live・shorts・twitch.tv/チャンネル・videos/ID）">
-      <button id="addBtn" class="primary" type="button">追加</button>
-      <button id="clearBtn" class="danger" type="button" disabled title="追加した配信をすべて消す" aria-label="追加した配信をすべて消す">クリア</button>
+      <span class="seg" role="group" aria-label="追加とクリア">
+        <button id="addBtn" class="primary" type="button">追加</button>
+        <button id="clearBtn" class="danger" type="button" disabled title="追加した配信をすべて消す" aria-label="追加した配信をすべて消す">クリア</button>
+      </span>
     </div>
     <div class="tb-group">
       <span class="layout-menu-wrap">
@@ -544,13 +553,15 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
         </span>
       </span>
       <button id="themeBtn" type="button" aria-pressed="false" title="ライト／ダークテーマを切り替える">ダーク</button>
-      <button id="channelImportBtn" type="button" title="Import：Exportした文字列を貼り付けると、配信中のチャンネルだけを確認して配置します（bat起動時のみ）">Import</button>
-      <span class="layout-menu-wrap">
+      <span class="seg" role="group" aria-label="ImportとExport">
+        <button id="channelImportBtn" type="button" title="Import：Exportした文字列を貼り付けると、配信中のチャンネルだけを確認して配置します（bat起動時のみ）">Import</button>
+        <span class="layout-menu-wrap">
         <button id="channelExportBtn" type="button" aria-haspopup="menu" aria-expanded="false"
           aria-controls="exportMenu" title="Export：共有するものを選んで文字列にし、クリップボードへコピーします">Export</button>
         <span id="exportMenu" role="menu" aria-label="Exportの種類" hidden>
           <button type="button" role="menuitem" data-export="channels">チャンネルを共有</button>
           <button type="button" role="menuitem" data-export="streams">配信を共有</button>
+        </span>
         </span>
       </span>
       <a id="githubLink" href="https://github.com/tunoda-stack/sync-viewer" target="_blank" rel="noopener"
@@ -888,11 +899,13 @@ function showPanGuide(){
   toastEl.appendChild(document.createTextNode(
     "panを使うには専用拡張機能が必要です。"));
   var a = document.createElement("a");
-  a.href = "https://github.com/tunoda-stack/sync-viewer/raw/main/sync-viewer-pan-extension.zip";
-  a.textContent = "拡張機能をダウンロード";
+  a.href = "https://github.com/tunoda-stack/sync-viewer#pan%E5%B7%A6%E5%8F%B3%E3%81%AE%E9%9F%B3%E3%81%AE%E6%8C%AF%E3%82%8A%E5%88%86%E3%81%91%E3%81%AE%E5%B0%8E%E5%85%A5";
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.textContent = "導入手順を見る";
   toastEl.appendChild(a);
   toastEl.appendChild(document.createTextNode(
-    "して解凍し、ブラウザの拡張機能ページでデベロッパーモードをONにして読み込んでください。"));
+    "（画像付き）。"));
   toastEl.classList.add("info");
   toastEl.classList.add("show");
   toastEl.style.pointerEvents = "auto";
