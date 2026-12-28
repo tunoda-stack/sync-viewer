@@ -656,6 +656,27 @@ function setStatus(msg, kind){
   toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); },
                            kind === "toast" ? 4500 : 5000);
 }
+/* API（開始時刻取得・Import確認）が応答しないときの案内。
+   無料枠を使い切った場合もここに来る。ローカル版への誘導を1回だけ出す */
+var apiDownGuideShown = false;
+function showApiDownGuide(){
+  if (apiDownGuideShown) return;
+  apiDownGuideShown = true;
+  toastEl.textContent = "";
+  toastEl.appendChild(document.createTextNode(
+    "開始時刻の自動取得とImport確認が現在使えません（無料枠の上限の可能性があります）。ローカル版なら制限なく使えます。"));
+  var a = document.createElement("a");
+  a.href = "https://github.com/tunoda-stack/sync-viewer";
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.textContent = "GitHubでローカル版を見る";
+  toastEl.appendChild(a);
+  toastEl.classList.add("info");
+  toastEl.classList.add("show");
+  toastEl.style.pointerEvents = "auto";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 15000);
+}
 function uid(){ return "p" + Date.now().toString(36) + (++uidSeq).toString(36); }
 function paneById(id){ for (var i=0;i<panes.length;i++) if (panes[i].id===id) return panes[i]; return null; }
 function mainPane(){ return paneById(mainId) || panes[0] || null; }
@@ -761,7 +782,7 @@ function fetchStart(p, force, quiet){
             "&id=" + encodeURIComponent(p.vid);
   if (force) setStatus("「" + p.label + "」の開始日時を取得中…");
   fetch(url, {headers:{"Accept":"application/json"}})
-    .then(function(r){ return r.json(); })
+    .then(function(r){ if (!r.ok) throw new Error("api " + r.status); return r.json(); })
     .then(function(data){
       if (!paneById(p.id)) return;                 // 取得中に窓が削除された
       var wasLive = isLivePane(p);
@@ -800,8 +821,7 @@ function fetchStart(p, force, quiet){
       }
     })
     .catch(function(){
-      if (!paneById(p.id) || quiet) return;
-      setStatus("「" + p.label + "」の開始日時を自動取得できませんでした（ローカルサーバーに接続できません）。手動で入力してください。", "err");
+      showApiDownGuide();
     });
 }
 
@@ -3027,9 +3047,9 @@ function fetchMeta(platform, id, timeoutMs){
     timer = setTimeout(function(){ ctl.abort(); }, timeoutMs || 20000);
   }
   return fetch(url, opts)
-    .then(function(r){ return r.json(); })
+    .then(function(r){ if (!r.ok) throw new Error("api " + r.status); return r.json(); })
     .then(function(data){ clearTimeout(timer); return data; },
-          function(err){ clearTimeout(timer); throw err; });
+          function(err){ clearTimeout(timer); showApiDownGuide(); throw err; });
 }
 /* 窓のチャンネルを特定する。既知ならそのまま、未知なら /api/meta で取得する */
 function resolvePaneChannel(p){
