@@ -844,7 +844,7 @@ function metaPlatform(p){
   if (p.type === "yt") return "youtube";
   return p.kind === "vod" ? "twitch-video" : "twitch-channel";
 }
-function fetchStart(p, force, quiet){
+function fetchStart(p, force, quiet, attempt){
   if (isDisplayMode) return;   // 表示専用側では自動取得を走らせない
   if (!isLocalHost){
     if (force) setStatus("開始日時の自動取得はlocalhost版（bat起動）でのみ有効です。ここでは手動で入力してください。", "err");
@@ -889,6 +889,9 @@ function fetchStart(p, force, quiet){
         save(); tick(); broadcastDisplay();
         setStatus("「" + p.label + "」の開始日時を自動取得しました: " + fmtClock(t) +
           (data.isLiveNow ? "（ライブ中）" : "") + "。違う場合は手動で修正できます。", "ok");
+      } else if ((attempt || 0) < 2) {
+        /* 取得は当たり外れがあるため、間隔を空けて最大3回まで試す */
+        setTimeout(function(){ if (paneById(p.id)) fetchStart(p, force, quiet, (attempt || 0) + 1); }, 1500);
       } else if (!quiet) {
         setStatus("「" + p.label + "」の開始日時を自動取得できませんでした" +
           (data && data.error ? "（" + data.error + "）" : "") +
