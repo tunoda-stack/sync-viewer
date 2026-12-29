@@ -497,9 +497,9 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
   .master-vol{position:relative;display:inline-flex;align-items:center;justify-content:center;width:32px;height:28px;cursor:pointer}
   .master-vol-icon{display:block;color:var(--color-text)}
   .master-vol-pop{position:fixed;top:0;left:0;z-index:60;
-    display:none;padding:10px 6px;background:var(--color-surface,#222);border:1px solid var(--color-border,#444);border-radius:8px}
+    display:none;width:36px;padding:12px 0;background:rgba(20,20,24,.55);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.18);border-radius:10px}
   .master-vol:hover .master-vol-pop,.master-vol:focus-within .master-vol-pop{display:block}
-  .master-vol input[type=range]{writing-mode:vertical-lr;direction:rtl;width:20px;height:96px}
+  .master-vol input[type=range]{writing-mode:vertical-lr;direction:rtl;width:20px;height:150px;display:block;margin:0 auto}
 </style>
 </head>
 <body>
@@ -2608,7 +2608,7 @@ function masterVolume(){
   var volPop = slider.closest(".master-vol-pop");
   function placeVolPop(){
     var r = volWrap.getBoundingClientRect();
-    volPop.style.left = (r.left + r.width / 2 - 16) + "px";
+    volPop.style.left = (r.left + r.width / 2 - 18) + "px";
     volPop.style.top = (r.bottom - 2) + "px";
   }
   volWrap.addEventListener("mouseenter", placeVolPop);
