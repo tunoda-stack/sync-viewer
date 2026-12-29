@@ -530,6 +530,14 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
   .master-vol input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--color-accent);border:2px solid var(--color-surface);box-shadow:0 2px 8px rgba(0,0,0,.35)}
   .master-vol:hover .master-vol-pop{display:block}
   .master-vol input[type=range]{writing-mode:vertical-lr;direction:rtl;width:20px;height:150px;display:block;margin:0 auto}
+  .export-sub-wrap{position:relative;display:block}
+  .export-sub-wrap>button{width:100%;display:flex;justify-content:flex-start;align-items:center;gap:6px;padding-right:8px}
+  .export-caret{font-size:10px;color:var(--color-text-muted);order:-1}
+  .export-sub{position:absolute;right:100%;top:-5px;display:none;min-width:140px;padding:4px;
+    background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-m);
+    box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  .export-sub-wrap:hover .export-sub,.export-sub-wrap:focus-within .export-sub{display:block}
+  .export-sub button{display:block;width:100%;text-align:left}
 </style>
 </head>
 <body>
@@ -595,10 +603,20 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
         <button id="channelExportBtn" type="button" aria-haspopup="menu" aria-expanded="false"
           aria-controls="exportMenu" title="Export：共有するものを選んで文字列にし、クリップボードへコピーします">Export</button>
         <span id="exportMenu" role="menu" aria-label="Exportの種類" hidden>
-          <button type="button" role="menuitem" data-export="streams">配信を共有</button>
-          <button type="button" role="menuitem" data-export="channels">チャンネルを共有</button>
-          <button type="button" role="menuitem" data-export="streams-link">配信リンクをコピー</button>
-          <button type="button" role="menuitem" data-export="channels-link">チャンネルリンクをコピー</button>
+          <span class="export-sub-wrap">
+            <button type="button" role="menuitem" aria-haspopup="menu">配信を共有<span class="export-caret" aria-hidden="true">&#9666;</span></button>
+            <span class="export-sub" role="menu" aria-label="配信共有の形式">
+              <button type="button" role="menuitem" data-export="streams">文字列で出力</button>
+              <button type="button" role="menuitem" data-export="streams-link">リンクで出力</button>
+            </span>
+          </span>
+          <span class="export-sub-wrap">
+            <button type="button" role="menuitem" aria-haspopup="menu">チャンネルを共有<span class="export-caret" aria-hidden="true">&#9666;</span></button>
+            <span class="export-sub" role="menu" aria-label="チャンネル共有の形式">
+              <button type="button" role="menuitem" data-export="channels">文字列で出力</button>
+              <button type="button" role="menuitem" data-export="channels-link">リンクで出力</button>
+            </span>
+          </span>
         </span>
         </span>
       </span>
@@ -2318,7 +2336,7 @@ function setLayout(mode){
     /* 上部バーのoverflowに切られないようfixedでボタンの直下に出す */
     var r = btn.getBoundingClientRect();
     menu.style.top = (r.bottom + 4) + "px";
-    var left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8);
+    var left = r.right - menu.offsetWidth;
     menu.style.left = Math.max(8, left) + "px";
     if (focusSelected){
       var sel = menu.querySelector("button.on") || items[0];
@@ -3180,14 +3198,69 @@ function copyTextToClipboard(text){
   });
 }
 var channelBusy = false;
-/* 共有リンク: Export文字列をURLの#share=に埋め込む。
+/* 共有リンク: 必要最小限の項目だけを圧縮してURLの#s=に埋め込む。
    ローカル版で作ったリンクもサイト版で開けるよう、土台はサイトURLにする */
+function compactPayload(text){
+  var data = JSON.parse(text);
+  if (data && data.type === "streams"){
+    var out = {t:"s", v:data.streams.map(function(st){
+      if (!st) return null;
+      var start = st.start ? Math.floor(new Date(st.start).getTime() / 1000) : 0;
+      if (st.platform === "youtube") return [0, st.videoId, start, st.offset || 0, st.isLive ? 1 : 0, st.kind === "live" ? 1 : 0];
+      if (st.kind === "vod") return [1, st.vodId, start, st.offset || 0];
+      return [2, st.login, start, st.offset || 0, st.isLive ? 1 : 0];
+    })};
+    if (data.master) out.m = Math.floor(new Date(data.master).getTime() / 1000);
+    if (data.grid) out.g = [data.grid.cols, data.grid.rows];
+    return out;
+  }
+  return {t:"c", v:data.map(function(c){
+    return c.platform === "youtube" ? [0, c.channelId] : [1, c.login];
+  })};
+}
+function expandPayload(data){
+  function dt(sec){ return sec ? toInputValue(sec * 1000) : ""; }
+  if (data.t === "s"){
+    var payload = {type:"streams", streams:data.v.map(function(a){
+      if (!a) return null;
+      if (a[0] === 0) return {platform:"youtube", videoId:a[1], kind:a[5] ? "live" : "video",
+                              name:"", start:dt(a[2]), offset:a[3] || 0, isLive:!!a[4]};
+      if (a[0] === 1) return {platform:"twitch", vodId:a[1], kind:"vod",
+                              name:"", start:dt(a[2]), offset:a[3] || 0, isLive:false};
+      return {platform:"twitch", login:a[1], kind:"live",
+              name:"", start:dt(a[2]), offset:a[3] || 0, isLive:!!a[4]};
+    })};
+    if (data.m) payload.master = dt(data.m);
+    if (data.g) payload.grid = {cols:data.g[0], rows:data.g[1]};
+    return JSON.stringify(payload);
+  }
+  return JSON.stringify(data.v.map(function(a){
+    return a[0] === 0 ? {platform:"youtube", channelId:a[1], name:""}
+                      : {platform:"twitch", login:a[1], name:""};
+  }));
+}
+function b64urlEncode(bytes){
+  var bin = "";
+  bytes.forEach(function(b){ bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64urlDecode(str){
+  var b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+  while (b64.length % 4) b64 += "=";
+  var bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
 function shareLink(text){
-  var b64 = btoa(unescape(encodeURIComponent(text)))
-    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  var json = JSON.stringify(compactPayload(text));
   var base = (location.hostname === "localhost" || location.hostname === "127.0.0.1")
     ? "https://sync-viewer.pages.dev/" : location.origin + location.pathname;
-  return base + "#share=" + b64;
+  if (!("CompressionStream" in window))
+    return Promise.resolve(base + "#s=" + b64urlEncode(new TextEncoder().encode(json)));
+  var stream = new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  return new Response(stream).arrayBuffer().then(function(buf){
+    return base + "#s=" + b64urlEncode(new Uint8Array(buf));
+  });
 }
 function exportChannels(asLink){
   if (isDisplayMode || channelBusy) return;
@@ -3216,7 +3289,8 @@ function exportChannels(asLink){
                      : "Exportはbat起動（localhost）で開いた場合に有効です。"), "err");
       return;
     }
-    var text = asLink ? shareLink(JSON.stringify(list)) : JSON.stringify(list);
+    var textPromise = asLink ? shareLink(JSON.stringify(list)) : Promise.resolve(JSON.stringify(list));
+    return textPromise.then(function(text){
     return copyTextToClipboard(text).then(function(copied){
       var note = skipped ? "（特定できなかった" + skipped + "窓は除きました）" : "";
       if (copied){
@@ -3225,6 +3299,7 @@ function exportChannels(asLink){
         openChannelDialog("copy", text);
         setStatus("クリップボードへ自動コピーできなかったため、文字列を表示しました。手動でコピーしてください" + note + "。", "err");
       }
+    });
     });
   }).catch(function(){
     setStatus("Exportに失敗しました。もう一度試してください。", "err");
@@ -3272,7 +3347,8 @@ function exportStreams(asLink){
     payload.streams = withBlanks;
     payload.grid = {cols:gridFixed.cols, rows:gridFixed.rows};
   }
-  var text = asLink ? shareLink(JSON.stringify(payload)) : JSON.stringify(payload);
+  var textPromise = asLink ? shareLink(JSON.stringify(payload)) : Promise.resolve(JSON.stringify(payload));
+  textPromise.then(function(text){
   copyTextToClipboard(text).then(function(copied){
     if (copied){
       setStatus(list.length + "件の配信をクリップボードへコピーしました。Importで貼り付けると同じ窓をそのまま配置できます。", "toast");
@@ -3280,6 +3356,7 @@ function exportStreams(asLink){
       openChannelDialog("copy", text);
       setStatus("クリップボードへ自動コピーできなかったため、文字列を表示しました。手動でコピーしてください。", "err");
     }
+  });
   });
 }
 
@@ -3628,18 +3705,32 @@ $("channelDialogRun").addEventListener("click", importChannels);
 $("channelDialogOverlay").addEventListener("click", function(e){
   if (e.target === this) closeChannelDialog();
 });
-/* 共有リンク（#share=）で開かれたら、その内容をImportする */
+/* 共有リンク（#s=）で開かれたら、その内容をImportする */
 (function(){
   if (isDisplayMode) return;
-  var m = location.hash.match(/^#share=([A-Za-z0-9_-]+)$/);
-  if (!m) return;
-  try {
-    var b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
-    while (b64.length % 4) b64 += "=";
-    var text = decodeURIComponent(escape(atob(b64)));
+  var m = location.hash.match(/^#s=([A-Za-z0-9_-]+)$/);
+  var legacy = location.hash.match(/^#share=([A-Za-z0-9_-]+)$/);
+  if (!m && !legacy) return;
+  function run(text){
     history.replaceState(null, "", location.pathname + location.search);
     $("channelDialogText").value = text;
     importChannels();
+  }
+  try {
+    if (legacy){
+      run(decodeURIComponent(escape(atob(legacy[1].replace(/-/g, "+").replace(/_/g, "/")))));
+      return;
+    }
+    var bytes = b64urlDecode(m[1]);
+    if (!("DecompressionStream" in window)) throw new Error("no decompression");
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    new Response(stream).text().then(function(json){
+      run(expandPayload(JSON.parse(json)));
+    }).catch(function(){
+      /* 圧縮なしで作られたリンクの可能性 */
+      try { run(expandPayload(JSON.parse(new TextDecoder().decode(bytes)))); }
+      catch(e){ setStatus("共有リンクを読み取れませんでした。", "err"); }
+    });
   } catch(e){
     setStatus("共有リンクを読み取れませんでした。", "err");
   }
