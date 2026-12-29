@@ -494,6 +494,12 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
     #masterInput{flex:1 1 176px}
     #empty{margin:var(--space-3);padding:var(--space-3)}
   }
+  .master-vol{position:relative;display:inline-flex;align-items:center;justify-content:center;width:32px;height:28px;cursor:pointer}
+  .master-vol-icon{font-size:15px;line-height:1}
+  .master-vol-pop{position:absolute;top:100%;left:50%;transform:translateX(-50%);z-index:60;
+    display:none;padding:10px 6px;background:var(--color-surface,#222);border:1px solid var(--color-border,#444);border-radius:8px}
+  .master-vol:hover .master-vol-pop,.master-vol:focus-within .master-vol-pop{display:block}
+  .master-vol input[type=range]{writing-mode:vertical-lr;direction:rtl;width:20px;height:96px}
 </style>
 </head>
 <body>
@@ -562,6 +568,12 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
           <button type="button" role="menuitem" data-export="channels">チャンネルを共有</button>
           <button type="button" role="menuitem" data-export="streams">配信を共有</button>
         </span>
+        </span>
+      </span>
+      <span class="master-vol" title="全窓の音量をまとめて動かす">
+        <span class="master-vol-icon" aria-hidden="true">&#128266;</span>
+        <span class="master-vol-pop">
+          <input id="masterVol" type="range" min="0" max="100" value="20" aria-label="全窓の音量をまとめて動かす">
         </span>
       </span>
       <a id="githubLink" href="https://github.com/tunoda-stack/sync-viewer" target="_blank" rel="noopener"
@@ -798,7 +810,7 @@ function fetchStart(p, force, quiet){
         if (p.channel) save();
       }
       if (data && data.ok && typeof data.isLiveNow === "boolean"){
-        p.isLiveNow = data.isLiveNow;
+        p.isLiveNow = data.isLiveNow; p.liveKnown = true;
         /* /live/ URLでも配信が終わっていればアーカイブとして扱う */
         if (!data.isLiveNow && p.type === "yt" && p.kind === "live") p.kind = "video";
       }
@@ -1716,7 +1728,7 @@ function buildPaneDom(p){
   var refetchBtn = el("button","small sync-only","開始日時を再取得"); refetchBtn.type="button";
   refetchBtn.title = "localhost版でのみ有効。ローカルサーバーから配信開始日時を取り直します";
   refetchBtn.addEventListener("click", function(){ fetchStart(p, true); });
-  actions.append(alignBtn, baseBtn, liveOneBtn, refetchBtn);
+  actions.append(baseBtn, alignBtn, liveOneBtn, refetchBtn);
 
   var detail = el("div","pane-detail");
   detail.append(detailFields, actions);
@@ -1817,7 +1829,7 @@ function createPlayer(p){
             r.ready = true; r.state = "停止中";
             try {
               var data = r.obj.getVideoData();
-              if (data && typeof data.isLive === "boolean"){
+              if (data && typeof data.isLive === "boolean" && !p.liveKnown){
                 p.isLiveNow = data.isLive;
                 if (!data.isLive && p.kind === "live") p.kind = "video";
                 refreshBadge(p); save();
@@ -1899,7 +1911,7 @@ function addPane(parsed, saved){
     pan: (saved && typeof saved.pan==="number" && isFinite(saved.pan))
            ? Math.max(-100, Math.min(100, Math.round(saved.pan))) : 0,
     offset: (saved && typeof saved.offset==="number") ? saved.offset : 0,
-    volume: (saved && typeof saved.volume==="number") ? saved.volume : 20,
+    volume: (saved && typeof saved.volume==="number") ? saved.volume : masterVolume(),
     muted: !!(saved && saved.muted),
     channel: sanitizeChannel(saved && saved.channel)
   };
@@ -2581,6 +2593,30 @@ function setTheme(mode, persist){
     try { localStorage.setItem("archive-sync-viewer-theme", theme); } catch(e){}
   }
 }
+/* 全音量スライダー: 全窓の音量を同じ値にする。値は保存され、
+   新しく追加する窓の初期音量にもなる。左端は0 */
+function masterVolume(){
+  try {
+    var v = parseInt(localStorage.getItem("archive-sync-viewer-master-volume"), 10);
+    if (isFinite(v)) return Math.max(0, Math.min(100, v));
+  } catch(e){}
+  return 20;
+}
+(function(){
+  var slider = $("masterVol");
+  slider.value = masterVolume();
+  slider.addEventListener("input", function(){
+    var v = parseInt(slider.value, 10);
+    if (!isFinite(v)) return;
+    try { localStorage.setItem("archive-sync-viewer-master-volume", String(v)); } catch(e){}
+    panes.forEach(function(p){
+      p.volume = v;
+      if (p._dom && p._dom.volInput) p._dom.volInput.value = v;
+      applyVolume(p);
+    });
+    save(); broadcastDisplay();
+  });
+})();
 $("themeBtn").addEventListener("click", function(){ setTheme(theme === "dark" ? "light" : "dark"); });
 setTheme(theme, false);
 
@@ -3147,7 +3183,7 @@ function exportStreams(){
   var list = panes.map(function(p){
     var entry = {platform: p.type === "yt" ? "youtube" : "twitch",
                  kind: p.kind, name: p.label || "",
-                 start: p.start || "", isLive: !!p.isLiveNow};
+                 start: p.start || "", offset: p.offset || 0, isLive: !!p.isLiveNow};
     if (p.type === "yt") entry.videoId = p.vid;
     else if (p.kind === "vod") entry.vodId = p.vid;
     else entry.login = p.vid;
@@ -3155,6 +3191,13 @@ function exportStreams(){
     return entry;
   });
   var payload = {type:"streams", streams:list};
+  var masterEpoch = null;
+  if (viewMode === "sync" && sync.active) masterEpoch = currentMasterEpoch();
+  else if ($("masterInput").value){
+    var mt = new Date($("masterInput").value).getTime();
+    if (isFinite(mt)) masterEpoch = mt;
+  }
+  if (masterEpoch != null) payload.master = toInputValue(masterEpoch);
   if (gridFixed){
     /* 固定中は空枠も含めて枠の順番で共有する（空枠はnull） */
     ensureGridSlots();
@@ -3240,6 +3283,9 @@ function parseChannelList(text){
         streams.push({platform:"youtube", videoId:st.videoId,
                       kind: st.kind === "live" ? "live" : "video",
                       name:nm, start:startVal, isLive:!!st.isLive,
+                      offset:(typeof st.offset === "number" && isFinite(st.offset)) ? st.offset : 0,
+                      offset:(typeof st.offset === "number" && isFinite(st.offset)) ? st.offset : 0,
+                      offset:(typeof st.offset === "number" && isFinite(st.offset)) ? st.offset : 0,
                       channel:sanitizeChannel(st.channel)});
       } else if (st.platform === "twitch" && st.kind === "vod"){
         if (typeof st.vodId !== "string" || !/^\d+$/.test(st.vodId))
@@ -3257,7 +3303,10 @@ function parseChannelList(text){
         return {error:atSt + "のplatformが想定外です。Importを実行しませんでした。"};
       }
     }
-    return {streams:streams, grid:grid};
+    var masterVal = (typeof data.master === "string" &&
+                     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(data.master))
+                    ? data.master : "";
+    return {streams:streams, grid:grid, master:masterVal};
   }
   if (data && !Array.isArray(data) && Array.isArray(data.channels)) data = data.channels;
   if (!Array.isArray(data) || !data.length)
@@ -3308,7 +3357,7 @@ function importChannels(){
     parsed.streams.forEach(function(st, slotIdx){
       if (!st) return;
       placedCount++;
-      var saved = {isLive:st.isLive, start:st.start, channel:st.channel};
+      var saved = {isLive:st.isLive, start:st.start, offset:st.offset || 0, channel:st.channel};
       var addedPane;
       if (st.platform === "youtube")
         addedPane = addPane({type:"yt", kind:st.kind, vid:st.videoId,
@@ -3331,7 +3380,14 @@ function importChannels(){
     }
     applyPaneOrder(); refreshMainUi(); updateEmpty(); updateCrossLayout(); save();
     closeChannelDialog();
-    setStatus(placedCount + "件の配信を配置しました。", "toast");
+    if (parsed.master){
+      if (viewMode !== "sync") setMode("sync");
+      var masterT = new Date(parsed.master).getTime();
+      if (isFinite(masterT)) setMasterInput(masterT);
+      setStatus(placedCount + "件の配信を配置し、マスター実時刻を設定しました。「同期再生」で同じ場面から再生できます。", "toast");
+    } else {
+      setStatus(placedCount + "件の配信を配置しました。", "toast");
+    }
     return;
   }
   var list = parsed.list;
