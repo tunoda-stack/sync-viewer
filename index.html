@@ -595,8 +595,10 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
         <button id="channelExportBtn" type="button" aria-haspopup="menu" aria-expanded="false"
           aria-controls="exportMenu" title="Export：共有するものを選んで文字列にし、クリップボードへコピーします">Export</button>
         <span id="exportMenu" role="menu" aria-label="Exportの種類" hidden>
-          <button type="button" role="menuitem" data-export="channels">チャンネルを共有</button>
           <button type="button" role="menuitem" data-export="streams">配信を共有</button>
+          <button type="button" role="menuitem" data-export="channels">チャンネルを共有</button>
+          <button type="button" role="menuitem" data-export="streams-link">配信リンクをコピー</button>
+          <button type="button" role="menuitem" data-export="channels-link">チャンネルリンクをコピー</button>
         </span>
         </span>
       </span>
@@ -3178,7 +3180,16 @@ function copyTextToClipboard(text){
   });
 }
 var channelBusy = false;
-function exportChannels(){
+/* 共有リンク: Export文字列をURLの#share=に埋め込む。
+   ローカル版で作ったリンクもサイト版で開けるよう、土台はサイトURLにする */
+function shareLink(text){
+  var b64 = btoa(unescape(encodeURIComponent(text)))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  var base = (location.hostname === "localhost" || location.hostname === "127.0.0.1")
+    ? "https://sync-viewer.pages.dev/" : location.origin + location.pathname;
+  return base + "#share=" + b64;
+}
+function exportChannels(asLink){
   if (isDisplayMode || channelBusy) return;
   if (!panes.length){
     setStatus("配置中の窓がありません。先に配信を追加してください。", "err");
@@ -3205,7 +3216,7 @@ function exportChannels(){
                      : "Exportはbat起動（localhost）で開いた場合に有効です。"), "err");
       return;
     }
-    var text = JSON.stringify(list);
+    var text = asLink ? shareLink(JSON.stringify(list)) : JSON.stringify(list);
     return copyTextToClipboard(text).then(function(copied){
       var note = skipped ? "（特定できなかった" + skipped + "窓は除きました）" : "";
       if (copied){
@@ -3226,7 +3237,7 @@ function exportChannels(){
 /* 今見ている配信そのものを共有するExport。窓の並び順のまま、
    配信・アーカイブの特定情報と配信開始日時を文字列にする。
    Import側は配信中確認をせず、そのまま同じ窓を配置する */
-function exportStreams(){
+function exportStreams(asLink){
   if (isDisplayMode || channelBusy) return;
   if (!panes.length){
     setStatus("配置中の窓がありません。先に配信を追加してください。", "err");
@@ -3261,7 +3272,7 @@ function exportStreams(){
     payload.streams = withBlanks;
     payload.grid = {cols:gridFixed.cols, rows:gridFixed.rows};
   }
-  var text = JSON.stringify(payload);
+  var text = asLink ? shareLink(JSON.stringify(payload)) : JSON.stringify(payload);
   copyTextToClipboard(text).then(function(copied){
     if (copied){
       setStatus(list.length + "件の配信をクリップボードへコピーしました。Importで貼り付けると同じ窓をそのまま配置できます。", "toast");
@@ -3597,8 +3608,10 @@ function importChannels(){
     var item = e.target.closest ? e.target.closest("button[data-export]") : null;
     if (!item) return;
     closeMenu();
-    if (item.dataset.export === "streams") exportStreams();
-    else exportChannels();
+    if (item.dataset.export === "streams") exportStreams(false);
+    else if (item.dataset.export === "streams-link") exportStreams(true);
+    else if (item.dataset.export === "channels-link") exportChannels(true);
+    else exportChannels(false);
   });
   document.addEventListener("click", function(e){
     if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) closeMenu();
@@ -3615,6 +3628,22 @@ $("channelDialogRun").addEventListener("click", importChannels);
 $("channelDialogOverlay").addEventListener("click", function(e){
   if (e.target === this) closeChannelDialog();
 });
+/* 共有リンク（#share=）で開かれたら、その内容をImportする */
+(function(){
+  if (isDisplayMode) return;
+  var m = location.hash.match(/^#share=([A-Za-z0-9_-]+)$/);
+  if (!m) return;
+  try {
+    var b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    var text = decodeURIComponent(escape(atob(b64)));
+    history.replaceState(null, "", location.pathname + location.search);
+    $("channelDialogText").value = text;
+    importChannels();
+  } catch(e){
+    setStatus("共有リンクを読み取れませんでした。", "err");
+  }
+})();
 document.addEventListener("keydown", function(e){
   if (e.key === "Escape" && !$("channelDialogOverlay").hidden){
     e.stopImmediatePropagation();
