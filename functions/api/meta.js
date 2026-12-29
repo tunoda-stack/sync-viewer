@@ -39,23 +39,63 @@ function parseYouTubeLive(html, finalUrl, channelId) {
 }
 
 async function youtubeMeta(id) {
-  const { html } = await fetchText("https://www.youtube.com/watch?v=" + id);
-  let start = null, end = null, isLive = false;
-  const m = html.match(/"liveBroadcastDetails":\{"isLiveNow":(true|false)(?:,"startTimestamp":"([^"]+)")?(?:,"endTimestamp":"([^"]+)")?/);
-  if (m) {
-    isLive = m[1] === "true";
-    if (m[2]) start = m[2];
-    if (m[3]) end = m[3];
+  // YouTube sometimes returns a page without broadcast details to
+  // datacenter IPs. Retry with varied conditions, then fall back to
+  // the InnerTube player API as the MWEB client.
+  const attempts = [
+    { url: "https://www.youtube.com/watch?v=" + id + "&hl=ja&gl=JP",
+      headers: { ...YT_HEADERS, Cookie: "CONSENT=YES+cb; SOCS=CAI" } },
+    { url: "https://www.youtube.com/watch?v=" + id, headers: YT_HEADERS },
+    { url: "https://www.youtube.com/watch?v=" + id + "&hl=en&gl=US&bpctr=9999999999",
+      headers: { "User-Agent": UA, "Accept-Language": "en-US,en;q=0.9", Cookie: "CONSENT=YES+cb; SOCS=CAI" } },
+  ];
+  let start = null, end = null, isLive = false, channelId = null, author = null;
+  for (const a of attempts) {
+    try {
+      const resp = await fetch(a.url, { headers: a.headers, redirect: "follow" });
+      const html = await resp.text();
+      const m = html.match(/"liveBroadcastDetails":\{"isLiveNow":(true|false)(?:,"startTimestamp":"([^"]+)")?(?:,"endTimestamp":"([^"]+)")?/);
+      if (m) {
+        isLive = m[1] === "true";
+        if (m[2]) start = m[2];
+        if (m[3]) end = m[3];
+      }
+      if (!start) {
+        const sm = html.match(/"startTimestamp":"([^"]+)"/);
+        if (sm) start = sm[1];
+      }
+      const cm = html.match(/"externalChannelId":"(UC[\w-]+)"/);
+      const am = html.match(/"author":"([^"]+)"/);
+      if (cm) channelId = cm[1];
+      if (am) author = am[1];
+      if (start) break;
+    } catch (e) { /* try next */ }
   }
   if (!start) {
-    const sm = html.match(/"startTimestamp":"([^"]+)"/);
-    if (sm) start = sm[1];
+    try {
+      const resp = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+        method: "POST",
+        headers: { "Content-Type": "application/json",
+                   "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15" },
+        body: JSON.stringify({ context: { client: { clientName: "MWEB", clientVersion: "2.20241201.00.00", hl: "ja", gl: "JP" } }, videoId: id }),
+      });
+      const data = await resp.json();
+      const mf = data && data.microformat && data.microformat.playerMicroformatRenderer;
+      const lb = mf && mf.liveBroadcastDetails;
+      if (lb && lb.startTimestamp) {
+        start = lb.startTimestamp;
+        end = lb.endTimestamp || null;
+        isLive = !!lb.isLiveNow;
+      }
+      if (data && data.videoDetails) {
+        if (data.videoDetails.channelId) channelId = data.videoDetails.channelId;
+        if (data.videoDetails.author) author = data.videoDetails.author;
+      }
+    } catch (e) { /* give up */ }
   }
-  const cm = html.match(/"externalChannelId":"(UC[\w-]+)"/);
-  const am = html.match(/"author":"([^"]+)"/);
   return {
     ok: !!start, platform: "youtube", id, startTimestamp: start, endTimestamp: end,
-    isLiveNow: isLive, channelId: cm ? cm[1] : null, author: am ? am[1] : null,
+    isLiveNow: isLive, channelId, author,
   };
 }
 
