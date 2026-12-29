@@ -495,8 +495,8 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
     #empty{margin:var(--space-3);padding:var(--space-3)}
   }
   .master-vol{position:relative;display:inline-flex;align-items:center;justify-content:center;width:32px;height:28px;cursor:pointer}
-  .master-vol-icon{font-size:15px;line-height:1}
-  .master-vol-pop{position:absolute;top:100%;left:50%;transform:translateX(-50%);z-index:60;
+  .master-vol-icon{display:block;color:var(--color-text)}
+  .master-vol-pop{position:fixed;top:44px;right:10px;z-index:60;
     display:none;padding:10px 6px;background:var(--color-surface,#222);border:1px solid var(--color-border,#444);border-radius:8px}
   .master-vol:hover .master-vol-pop,.master-vol:focus-within .master-vol-pop{display:block}
   .master-vol input[type=range]{writing-mode:vertical-lr;direction:rtl;width:20px;height:96px}
@@ -571,7 +571,7 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
         </span>
       </span>
       <span class="master-vol" title="全窓の音量をまとめて動かす">
-        <span class="master-vol-icon" aria-hidden="true">&#128266;</span>
+        <svg class="master-vol-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg>
         <span class="master-vol-pop">
           <input id="masterVol" type="range" min="0" max="100" value="20" aria-label="全窓の音量をまとめて動かす">
         </span>
