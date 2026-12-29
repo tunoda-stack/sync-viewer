@@ -103,7 +103,8 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
   }
   .mono{font-family:ui-monospace,"SF Mono",Consolas,"Roboto Mono",monospace;font-variant-numeric:tabular-nums}
   @media (prefers-reduced-motion:reduce){
-    button,#toolbarTab::after,.pane-close,.pane-drag-handle,.pane-time,#toast{transition:none!important}
+    button,#toolbarTab::after,.pane-close,.pane-drag-handle,.pane-time,#toast,.toolbar button.icon-btn svg,.master-vol-icon{transition:none!important}
+    .toolbar button.icon-btn:hover svg,.master-vol:hover .master-vol-icon{transform:none!important}
   }
 
   /* リアルタイムモードでは同期専用UI（マスター実時刻・窓詳細の同期項目）を
@@ -163,6 +164,10 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
     border:1px solid var(--color-border);border-radius:var(--radius-s);
     background:var(--color-surface-2);color:var(--color-text);
   }
+  .toolbar button.icon-btn svg{display:block;margin:0 auto;transition:transform var(--motion-fast,150ms) ease-out}
+  .toolbar button.icon-btn:hover svg{transform:scale(1.08)}
+  .master-vol-icon{transition:transform var(--motion-fast,150ms) ease-out}
+  .master-vol:hover .master-vol-icon{transform:scale(1.08)}
   .seg{display:inline-flex;border:1px solid var(--color-border-strong);border-radius:var(--radius-s);overflow:hidden;flex:none;background:var(--color-surface-2)}
   /* 共通の枠1px分を引いて、単独ボタン（高さ28px）と高さを揃える */
   .seg button{border:0;border-radius:0;background:transparent;color:var(--color-text-muted);font-weight:600;padding:3px 6px;min-height:26px}
@@ -531,8 +536,8 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
         <button id="modeRealtime" type="button" aria-pressed="false" title="ライブ視聴（同期を切り、各窓を独立に再生する。実時刻は表示しない。±スキップは全窓まとめて相対シーク）">ライブ</button>
       </span>
       <span class="seg" role="group" aria-label="再生と停止">
-        <button id="syncBtn" class="primary icon-btn" type="button" title="同期再生（全窓を同じ実時刻の場面に揃えて再生）" aria-label="同期再生">▶</button>
-        <button id="pauseBtn" class="icon-btn" type="button" title="全停止（全窓を停止。マスター実時刻に停止時点が入る）" aria-label="全停止">■</button>
+        <button id="syncBtn" class="primary icon-btn" type="button" title="同期再生（全窓を同じ実時刻の場面に揃えて再生）" aria-label="同期再生"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5.5v13l11-6.5z"/></svg></button>
+        <button id="pauseBtn" class="icon-btn" type="button" title="全停止（全窓を停止。マスター実時刻に停止時点が入る）" aria-label="全停止"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
       </span>
       <button id="muteAllBtn" type="button" disabled aria-pressed="false" title="全窓を消音する" aria-label="全窓を消音する">全消音</button>
       <span class="seg skip-seg" role="group" aria-label="全窓まとめて移動">
@@ -580,7 +585,7 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
         </span>
       </span>
       <span class="master-vol" title="全窓の音量をまとめて動かす">
-        <svg class="master-vol-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg>
+        <svg class="master-vol-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg>
         <span class="master-vol-pop">
           <input id="masterVol" type="range" min="0" max="100" value="20" aria-label="全窓の音量をまとめて動かす">
         </span>
@@ -616,7 +621,19 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
   title="全窓の下部バー（音量・panなど）を表示／非表示する">下バー ON</button>
 
 <div id="empty">
-  <h2>使い方</h2>
+  <h2>コラボ配信を、同じ瞬間で並べて見る</h2>
+  <p class="empty-lead">YouTube / Twitchの配信・アーカイブを複数並べ、配信されていた実時間で全窓を同じ場面に揃えます。ブラウザで開くだけ・無料です。</p>
+  <div class="empty-steps">
+    <div class="empty-step"><div class="empty-num">1</div><h3>URLを貼って追加</h3><p>上の欄に配信中・アーカイブのURLを貼って「追加」を押してください。見たい数だけ繰り返せます。</p></div>
+    <div class="empty-step"><div class="empty-num">2</div><h3>再生で同期</h3><p>配信開始日時は自動で取得されます。再生を押すと、全窓が同じ実時刻の場面に揃います。</p></div>
+    <div class="empty-step"><div class="empty-num">3</div><h3>並べ替え・共有</h3><p>レイアウト切替とドラッグで配置を変えられます。Exportで今の構成を文字列にして共有できます。</p></div>
+  </div>
+  <div class="empty-notes">
+    <div>ライブモードでは同期せず、今配信中のものを並べて見られます。</div>
+    <div>pan（音の左右振り分け）は専用拡張機能を読み込んだ場合だけ効きます。それ以外は拡張機能なしで使えます。</div>
+  </div>
+  <details>
+  <summary>詳しい使い方</summary>
   <ol>
     <li>上の欄にYouTube / TwitchのURL（配信中・アーカイブどちらでも可）を貼って「追加」を押してください。見たい数だけ繰り返せます。窓を消すときは映像右上の×、全部消すときは「クリア」です。なお、埋め込みが無効な動画は表示できません。</li>
     <li><b>同期</b>は、配信されていた実時間で全窓を同じ場面に揃えるモードです。配信開始日時は追加時に自動で取得されます（ずれている場合は各窓の「詳細」から手動で修正できます）。見たい実時刻を「マスター実時刻」に入れて▶を押してください。空欄のまま押すと、「メイン」と表示された窓の現在位置に他の窓が揃います。同期モードでは、上部のマスター実時刻の右に実時刻が時:分:秒で表示され、各窓ではマウスを乗せている間だけ左上に日付と実時刻が表示されます。同期中にメイン窓のシークバーを動かすと、その位置の実時刻が新しいマスター実時刻になり、他の窓もそこへ揃います。</li>
@@ -624,9 +641,10 @@ try{ if(localStorage.getItem("archive-sync-viewer-mode")==="realtime") document.
     <li>▶は全窓の再生、■は全窓の停止、-1m / -5s / +5s / +1mは全窓まとめての移動、「全消音」は全窓まとめての消音／解除です。</li>
     <li>並べ方はレイアウトボタン（メイン＋サブ／横並び／十字）で切り替えられます。窓の順番は、映像にマウスを乗せると上部中央に出る半透明のグリップを掴んでドラッグすると変えられます。</li>
     <li>各窓の「ポップ」を押すと、その窓だけの表示専用ウィンドウが開きます。サブ画面に置いて全画面にできます（全画面はダブルクリック、サブ画面ではFキーです。音はポップ側で鳴ります）。</li>
-    <li>音量・消音・pan（音の左右振り分け）は各窓の下バーで調整できます。ただしpanが効くのは、専用拡張機能をブラウザに入れた場合だけです。</li>
+    <li>音量・消音・pan（音の左右振り分け）は各窓の下バーで調整できます。ただしpanが効くのは、初回に専用拡張機能を読み込んだ場合だけです（README参照）。</li>
     <li><b>Export</b>は、共有するものを選んで文字列にしてコピーします。「チャンネルを共有」は今配置しているチャンネルの一覧で、<b>Import</b>に貼ると配信中のものだけを確認して配置します。「今見ている配信を共有」は今配置している配信・アーカイブそのものの一覧で、Importに貼るとそのまま同じ窓を配置します（どちらも現在の窓と置き換わります）。</li>
   </ol>
+  </details>
 </div>
 
 <main id="panes" class="mode-cross" aria-label="配信の窓一覧"></main>
